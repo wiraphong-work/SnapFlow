@@ -1,0 +1,1233 @@
+<!DOCTYPE html>
+<html lang="th">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SnapFlow</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link
+    href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap"
+    rel="stylesheet">
+</head>
+
+<body class="light-theme">
+  <!-- Custom Frameless Titlebar -->
+  <header class="app-titlebar">
+    <div class="titlebar-drag-region">
+      <div class="app-brand">
+        <svg class="brand-logo" viewBox="0 0 32 32" fill="none">
+          <rect width="32" height="32" rx="8" fill="url(#brand-grad)" />
+          <path d="M7 16C7 11.0294 11.0294 7 16 7C20.9706 7 25 11.0294 25 16C25 20.9706 20.9706 25 16 25" stroke="white"
+            stroke-width="2.5" stroke-linecap="round" />
+          <circle cx="16" cy="16" r="4.5" fill="#FFFFFF" />
+          <path d="M22 10L25 7M25 7H20M25 7V12" stroke="#FF4757" stroke-width="2.2" stroke-linecap="round"
+            stroke-linejoin="round" />
+          <defs>
+            <linearGradient id="brand-grad" x1="0" y1="0" x2="32" y2="32" gradientUnits="userSpaceOnUse">
+              <stop stop-color="#0066FF" />
+              <stop offset="1" stop-color="#0052CC" />
+            </linearGradient>
+          </defs>
+        </svg>
+        <span class="brand-title">Snap<strong>Flow</strong></span>
+        <span class="app-hotkey-badge" id="app-hotkey-badge" title="คลิกเพื่อตั้งค่าคีย์ลัด">⌨️ แคป: <strong
+            id="badge-capture-key">Ctrl + Q</strong> | หน้าต่าง: <strong id="badge-toggle-key">Ctrl + Shift +
+            S</strong></span>
+        <button class="titlebar-btn-settings" id="btn-open-settings" title="ตั้งค่าคีย์ลัด (Hotkey Settings)">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="12" cy="12" r="3" />
+            <path
+              d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z" />
+          </svg>
+          <span>ตั้งค่าคีย์ลัด</span>
+        </button>
+        <button class="titlebar-btn-settings" id="btn-open-updater" title="ตรวจสอบอัปเดตเวอร์ชันใหม่จาก GitHub (ไม่ต้องลงโปรแกรมใหม่)">
+          <span>🔄 อัปเดต</span>
+          <span id="badge-app-version" style="opacity: 0.85; font-size: 10.5px;">v1.2.1</span>
+        </button>
+        <label class="autostart-toggle"
+          title="แสดงติ่งลัดขอบจอ SnapFlow Quick เวลาเอาเมาส์ไปชี้จะมีเมนูแคปด่วนและ Panoramic">
+          <input type="checkbox" id="chk-oneclick-widget" checked>
+          <span>📌 ติ่งลัดขอบจอ</span>
+        </label>
+        <label class="autostart-toggle"
+          title="เปิดทำงานในเบื้องหลังอัตโนมัติเมื่อเปิดเครื่องคอมพิวเตอร์ (รันเงียบๆ รอรับคีย์ลัดตลอดเวลา)">
+          <input type="checkbox" id="chk-autostart">
+          <span>รันอัตโนมัติเมื่อเปิดเครื่อง</span>
+        </label>
+      </div>
+    </div>
+    <div class="window-controls">
+      <button class="win-btn win-min" id="btn-win-min" title="Minimize">
+        <svg width="12" height="12" viewBox="0 0 12 12">
+          <path d="M2 6h8" stroke="currentColor" stroke-width="1.2" />
+        </svg>
+      </button>
+      <button class="win-btn win-max" id="btn-win-max" title="Maximize">
+        <svg width="12" height="12" viewBox="0 0 12 12">
+          <rect x="2" y="2" width="8" height="8" stroke="currentColor" stroke-width="1.2" fill="none" />
+        </svg>
+      </button>
+      <button class="win-btn win-close" id="btn-win-close" title="Close">
+        <svg width="12" height="12" viewBox="0 0 12 12">
+          <path d="M3 3l6 6M9 3L3 9" stroke="currentColor" stroke-width="1.2" />
+        </svg>
+      </button>
+    </div>
+  </header>
+
+  <!-- Top Action & Navigation Bar -->
+  <nav class="app-navbar">
+    <div class="nav-group nav-left">
+      <!-- Split Capture Button (Direct Snip + Dropdown Options) -->
+      <div class="split-btn-group dropdown-wrapper" id="capture-dropdown-wrapper">
+        <button class="btn btn-primary btn-capture-action" id="btn-capture-main"
+          title="คลิกเพื่อลากคลุมพื้นที่หน้าจอทันที (Ctrl+Shift+S)">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M6 2v4M2 6h4M18 2v4M22 6h-4M6 22v-4M2 18h4M18 22v-4M22 18h-4" />
+          </svg>
+          <span>Capture Screen (ลากคลุม)</span>
+        </button>
+        <button class="btn btn-primary btn-capture-chevron" id="btn-capture-chevron" title="ตัวเลือกการจับภาพเพิ่มเติม">
+          <svg class="icon-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <polyline points="6 9 12 15 18 9" />
+          </svg>
+        </button>
+        <div class="dropdown-menu" id="menu-capture-options">
+          <button class="menu-item" id="opt-capture-region">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M6 2v4M2 6h4M18 2v4M22 6h-4M6 22v-4M2 18h4M18 22v-4M22 18h-4" />
+            </svg>
+            <div>
+              <div class="menu-label">All-in-One Snip (ลากคลุม + ลูกศรเลื่อน)</div>
+              <div class="menu-sub">ลากคลุมพื้นที่ หรือคลิกลูกศรสีเหลือง ↓ → เพื่อเลื่อนแคป</div>
+            </div>
+          </button>
+          <button class="menu-item" id="opt-capture-panoramic">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="#F59E0B" stroke-width="2.2">
+              <polyline points="15 3 21 3 21 9" />
+              <polyline points="9 21 3 21 3 15" />
+              <line x1="21" y1="3" x2="14" y2="10" />
+              <line x1="3" y1="21" x2="10" y2="14" />
+            </svg>
+            <div>
+              <div class="menu-label">Panoramic Scroll & Merge (ค่อยๆ เลื่อนเมาส์เอง)</div>
+              <div class="menu-sub">ค่อยๆ เลื่อนลงหรือซ้าย-ขวา แล้ว Merge รวมภาพอัตโนมัติ</div>
+            </div>
+          </button>
+          <button class="menu-item" id="opt-capture-scroll-down">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="#F59E0B" stroke-width="2.2">
+              <line x1="12" y1="4" x2="12" y2="20" />
+              <polyline points="18 14 12 20 6 14" />
+            </svg>
+            <div>
+              <div class="menu-label">Auto-Scroll ลงล่าง (↓ แคปเลื่อนลงอัตโนมัติ)</div>
+              <div class="menu-sub">เลื่อนหน้าจอลงด้านล่างและต่อเป็นภาพยาวอัตโนมัติ</div>
+            </div>
+          </button>
+          <button class="menu-item" id="opt-capture-scroll-right">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="#F59E0B" stroke-width="2.2">
+              <line x1="4" y1="12" x2="20" y2="12" />
+              <polyline points="14 6 20 12 14 18" />
+            </svg>
+            <div>
+              <div class="menu-label">Auto-Scroll ไปขวา (→ แคปเลื่อนขวาอัตโนมัติ)</div>
+              <div class="menu-sub">เลื่อนหน้าจอไปทางขวาและต่อตารางแนวนอน</div>
+            </div>
+          </button>
+          <button class="menu-item" id="opt-capture-window">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <rect x="2" y="3" width="20" height="14" rx="2" />
+              <line x1="8" y1="21" x2="16" y2="21" />
+              <line x1="12" y1="17" x2="12" y2="21" />
+            </svg>
+            <div>
+              <div class="menu-label">Window / Screen Picker</div>
+              <div class="menu-sub">เลือกจับภาพหน้าจอหรือโปรแกรมเฉพาะ</div>
+            </div>
+          </button>
+          <button class="menu-item" id="opt-capture-fullscreen">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3" />
+            </svg>
+            <div>
+              <div class="menu-label">Entire Screen (เต็มจอทันที)</div>
+              <div class="menu-sub">จับภาพเต็มหน้าจอทันที</div>
+            </div>
+          </button>
+        </div>
+      </div>
+
+      <!-- Record Video Button -->
+      <button class="btn btn-record" id="btn-record-video">
+        <span class="record-dot"></span>
+        <span id="record-btn-text">Record Video</span>
+      </button>
+
+      <div class="nav-divider"></div>
+
+      <!-- Paste Image -->
+      <button class="btn btn-ghost" id="btn-paste-clipboard" title="Paste Image from Clipboard (Ctrl+V)">
+        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" />
+          <rect x="8" y="2" width="8" height="4" rx="1" />
+        </svg>
+        <span>Paste (Ctrl+V)</span>
+      </button>
+
+      <!-- Open File -->
+      <label class="btn btn-ghost file-input-label" title="Open Image File">
+        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" />
+        </svg>
+        <span>Open...</span>
+        <input type="file" id="file-input" accept="image/*" style="display: none;">
+      </label>
+
+      <!-- Combine Images -->
+      <button class="btn btn-ghost" id="btn-nav-combine" title="Combine Multiple Images (รวมภาพหลายรูปเข้าด้วยกัน)">
+        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <rect x="3" y="3" width="18" height="8" rx="2" />
+          <rect x="3" y="13" width="18" height="8" rx="2" />
+        </svg>
+        <span>รวมภาพ...</span>
+      </button>
+    </div>
+
+    <!-- Center Canvas Info & Zoom -->
+    <div class="nav-group nav-center">
+      <div class="canvas-zoom-widget">
+        <button class="btn-icon" id="btn-zoom-out" title="Zoom Out (Ctrl -)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <line x1="5" y1="12" x2="19" y2="12" />
+          </svg>
+        </button>
+        <span class="zoom-value" id="label-zoom">100%</span>
+        <button class="btn-icon" id="btn-zoom-in" title="Zoom In (Ctrl +)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <line x1="12" y1="5" x2="12" y2="19" />
+            <line x1="5" y1="12" x2="19" y2="12" />
+          </svg>
+        </button>
+        <button class="btn-zoom-fit" id="btn-zoom-fit" title="Fit to Window">Fit</button>
+      </div>
+      <div class="badge-dim" id="badge-resolution">0 × 0 px</div>
+      <button class="btn-canvas-action" id="btn-fit-canvas"
+        title="ปรับขนาดพื้นที่ทำงานให้พอดีกับภาพทั้งหมด (Fit to Image)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="13" height="13">
+          <path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7" />
+        </svg>
+        <span>พอดีภาพ</span>
+      </button>
+      <button class="btn-canvas-action" id="btn-expand-canvas"
+        title="เพิ่มพื้นที่ว่างสีขาวรอบรูปภาพ +80px สำหรับวางข้อความหรือลูกศร">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="13" height="13">
+          <circle cx="12" cy="12" r="10" />
+          <line x1="12" y1="8" x2="12" y2="16" />
+          <line x1="8" y1="12" x2="16" y2="12" />
+        </svg>
+        <span>+ เพิ่มพื้นที่รูป</span>
+      </button>
+      <button class="btn-canvas-action" id="btn-equalize-layers"
+        title="ปรับขนาดรูปภาพที่นำมาซ้อนให้มีขนาดเท่ากับภาพหลัก">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="13" height="13">
+          <rect x="3" y="3" width="18" height="18" rx="2" />
+          <line x1="3" y1="9" x2="21" y2="9" />
+          <line x1="9" y1="21" x2="9" y2="9" />
+        </svg>
+        <span>📐 ปรับรูปให้เท่ากัน</span>
+      </button>
+    </div>
+
+    <!-- Right Actions: Undo, Redo, Copy, Save -->
+    <div class="nav-group nav-right">
+      <button class="btn-icon" id="btn-undo" title="Undo ย้อนกลับ (Ctrl+Z)" disabled>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <polyline points="1 4 1 10 7 10" />
+          <path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10" />
+        </svg>
+      </button>
+      <button class="btn-icon" id="btn-redo" title="Redo ทำซ้ำ (Ctrl+Y)" disabled>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <polyline points="23 4 23 10 17 10" />
+          <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10" />
+        </svg>
+      </button>
+
+      <div class="nav-divider"></div>
+
+      <!-- Copy to Clipboard Button (Main Snagit action) -->
+      <button class="btn btn-success" id="btn-copy-clipboard" title="คัดลอกรูปลง Clipboard ทันที (Ctrl+C)">
+        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <rect x="9" y="9" width="13" height="13" rx="2" ry="2" />
+          <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+        </svg>
+        <span>Copy Image</span>
+      </button>
+
+      <!-- Save Button -->
+      <button class="btn btn-secondary" id="btn-save-image" title="บันทึกรูปภาพลงเครื่อง (Ctrl+S)">
+        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z" />
+          <polyline points="17 21 17 13 7 13 7 21" />
+          <polyline points="7 3 7 8 15 8" />
+        </svg>
+        <span>Save...</span>
+      </button>
+
+      <div class="nav-divider"></div>
+
+      <!-- Hotkey Settings Button (Navbar) -->
+      <button class="btn btn-ghost" id="btn-navbar-settings" title="ตั้งค่าคีย์ลัด (Hotkey Settings)">
+        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <circle cx="12" cy="12" r="3" />
+          <path
+            d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z" />
+        </svg>
+        <span>⚙️ คีย์ลัด</span>
+      </button>
+    </div>
+  </nav>
+
+  <!-- Secondary Tool Options Bar (Dynamic context controls) -->
+  <aside class="tool-options-bar" id="tool-options-bar">
+    <div class="tool-dropdown-container">
+      <span class="label">เครื่องมือ:</span>
+      <div class="select-wrapper">
+        <select id="select-active-tool" class="tool-select" title="เลือกเครื่องมือวาด">
+          <option value="select">🖐️ เลือก / ย้ายวัตถุ (Select)</option>
+          <option value="step" selected>🔢 แสตมป์ลำดับ 1, 2, 3 (Step)</option>
+          <option value="arrow">➡️ ลูกศรชี้ระบุจุด (Arrow)</option>
+          <option value="callout">💬 ป้ายข้อความชี้จุด (Callout)</option>
+          <option value="rect">🔲 กรอบสี่เหลี่ยม (Box)</option>
+          <option value="ellipse">⭕ วงกลม / วงรี (Circle)</option>
+          <option value="text">🔤 กล่องข้อความ (Text)</option>
+          <option value="blur">💧 เบลอเซ็นเซอร์ข้อมูล (Blur)</option>
+          <option value="highlighter">🖍️ ปากกาเน้นข้อความ (Highlighter)</option>
+          <option value="pen">✏️ ปากกาวาดเขียน (Pen)</option>
+          <option value="magnify">🔍 ซูมขยายเฉพาะจุด (Magnify)</option>
+          <option value="cutout">✂️ ตัดรอยต่อภาพ (Cut Out)</option>
+          <option value="crop">📐 ครอบตัดรูปภาพ (Crop)</option>
+        </select>
+      </div>
+      <button class="btn-default-tool" id="btn-set-default-tool"
+        title="บันทึกเครื่องมือ ขนาดเส้น และสีนี้เป็นค่าเริ่มต้นเมื่อเปิดโปรแกรมหรือแคปภาพใหม่">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor">
+          <polygon
+            points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
+        </svg>
+        <span>บันทึกเป็น Default</span>
+      </button>
+      <span class="badge-default-tool" id="badge-default-tool" title="ค่าเริ่มต้นปัจจุบัน">Default: Step (4px)</span>
+    </div>
+
+    <div class="opt-separator"></div>
+
+    <!-- Color Palette Presets -->
+    <div class="opt-group" id="group-colors">
+      <span class="opt-title">สี:</span>
+      <div class="color-presets">
+        <button class="color-swatch active" data-color="#FF334B" style="--c: #FF334B;" title="Snagit Red"></button>
+        <button class="color-swatch" data-color="#00C9A7" style="--c: #00C9A7;" title="Teal Green"></button>
+        <button class="color-swatch" data-color="#0088FF" style="--c: #0088FF;" title="Electric Blue"></button>
+        <button class="color-swatch" data-color="#FFB300" style="--c: #FFB300;" title="Amber Yellow"></button>
+        <button class="color-swatch" data-color="#A855F7" style="--c: #A855F7;" title="Purple"></button>
+        <button class="color-swatch" data-color="#FFFFFF" style="--c: #FFFFFF;" title="White"></button>
+        <button class="color-swatch" data-color="#1E293B" style="--c: #1E293B;" title="Dark Slate"></button>
+      </div>
+      <input type="color" class="custom-color-picker" id="input-custom-color" value="#FF334B" title="เลือกสีเอง">
+    </div>
+
+    <div class="opt-separator"></div>
+
+    <!-- Line / Stroke Width Slider -->
+    <div class="opt-group" id="group-stroke">
+      <span class="opt-title">ขนาด:</span>
+      <input type="range" class="range-slider" id="slider-stroke-width" min="1" max="24" value="4">
+      <span class="range-value" id="val-stroke-width">4px</span>
+    </div>
+
+    <div class="opt-separator"></div>
+
+    <!-- Step Tool Specific: Reset number -->
+    <div class="opt-group" id="group-step-options">
+      <span class="opt-title">เลขถัดไป:</span>
+      <span class="step-num-preview" id="preview-step-num">1</span>
+      <button class="btn-micro" id="btn-reset-step" title="เริ่มนับลำดับขั้นตอนกลับไปที่ 1 ใหม่">เริ่มนับ #1</button>
+    </div>
+
+    <!-- Blur Tool Specific: Blur strength -->
+    <div class="opt-group" id="group-blur-options" style="display: none;">
+      <span class="opt-title">แบบเซ็นเซอร์:</span>
+      <select class="styled-select" id="select-blur-type">
+        <option value="pixelate">โมเสก (Pixelate)</option>
+        <option value="smooth">เบลอเนียน (Smooth Blur)</option>
+      </select>
+      <span class="opt-title">ความเบลอ:</span>
+      <input type="range" class="range-slider" id="slider-blur-strength" min="6" max="32" value="14">
+    </div>
+
+    <!-- Magnify Tool Specific: Scale & Shape -->
+    <div class="opt-group" id="group-magnify-options" style="display: none;">
+      <span class="opt-title">กำลังขยาย:</span>
+      <input type="range" class="range-slider" id="slider-magnify-scale" min="12" max="40" value="20">
+      <span class="range-value" id="val-magnify-scale">2.0×</span>
+      <span class="opt-title" style="margin-left: 6px;">ทรงแว่น:</span>
+      <select class="styled-select" id="select-magnify-shape">
+        <option value="circle">วงกลม</option>
+        <option value="rect">กล่องมน</option>
+      </select>
+    </div>
+
+    <!-- Cut Out Tool Specific: Style -->
+    <div class="opt-group" id="group-cutout-options" style="display: none;">
+      <span class="opt-title">แบบรอยตัด:</span>
+      <select class="styled-select" id="select-cutout-style">
+        <option value="torn">รอยฉีกกระดาษ (Torn Edge)</option>
+        <option value="wave">รอยคลื่น (Wave)</option>
+        <option value="straight">เส้นตรง (Straight)</option>
+      </select>
+    </div>
+
+    <!-- Text / Callout Options -->
+    <div class="opt-group" id="group-text-options" style="display: none;">
+      <span class="opt-title">ขนาดอักษร:</span>
+      <div class="font-size-input-wrap">
+        <button class="btn-step-size" id="btn-font-size-dec" title="ลดขนาดฟอนต์ (−)">−</button>
+        <input type="number" id="input-font-size" class="font-size-number-input" min="8" max="250" value="26" step="1"
+          title="พิมพ์ขนาดตัวอักษรที่ต้องการได้โดยตรง">
+        <span class="unit-label">px</span>
+        <button class="btn-step-size" id="btn-font-size-inc" title="เพิ่มขนาดฟอนต์ (+)">+</button>
+      </div>
+      <select class="styled-select font-size-presets-select" id="select-font-size" title="เลือกขนาดสำเร็จรูป">
+        <option value="" disabled selected>ขนาดด่วน</option>
+        <option value="12">12px</option>
+        <option value="14">14px</option>
+        <option value="16">16px</option>
+        <option value="18">18px</option>
+        <option value="20">20px</option>
+        <option value="24">24px</option>
+        <option value="26">26px</option>
+        <option value="32">32px</option>
+        <option value="36">36px</option>
+        <option value="48">48px</option>
+        <option value="64">64px</option>
+        <option value="72">72px</option>
+      </select>
+    </div>
+
+    <!-- Fill Toggle -->
+    <div class="opt-group" id="group-fill-options">
+      <label class="checkbox-label" title="เติมสีพื้นหลังในรูปทรง">
+        <input type="checkbox" id="chk-fill-shape">
+        <span>เทสีพื้นหลัง</span>
+      </label>
+    </div>
+
+    <!-- Delete Selected Object button -->
+    <div class="opt-group opt-right-group">
+      <button class="btn-micro btn-danger" id="btn-delete-selected" title="ลบวัตถุที่กำลังเลือก (Del)" disabled>
+        <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <polyline points="3 6 5 6 21 6" />
+          <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+        </svg>
+        <span>ลบวัตถุ</span>
+      </button>
+      <button class="btn-micro" id="btn-clear-canvas" title="ลบมาร์กอัปทั้งหมดบนหน้าจอ">ล้างหน้าจอ</button>
+    </div>
+  </aside>
+
+  <!-- Main Body Layout: Left Toolbar + Center Viewport -->
+  <main class="app-main-layout">
+    <!-- Left Floating Markup Toolbar (Icon Palette) -->
+    <aside class="markup-toolbar">
+      <button class="tool-btn" data-tool="select" title="เลือกและย้ายวัตถุ (V)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M3 3l7 18 3-7 7-3L3 3z" />
+        </svg>
+        <span class="tool-shortcut">V</span>
+      </button>
+
+      <div class="tool-separator"></div>
+
+      <!-- Step Counter (Snagit hallmark) -->
+      <button class="tool-btn active" data-tool="step" title="แสตมป์ลำดับขั้นตอน 1, 2, 3 (S)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <circle cx="12" cy="12" r="9" />
+          <path d="M11 8h2v8M10 16h4" />
+        </svg>
+        <span class="tool-shortcut">S</span>
+      </button>
+
+      <!-- Arrow -->
+      <button class="tool-btn" data-tool="arrow" title="ลูกศรชี้ระบุจุด (A)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <line x1="5" y1="19" x2="19" y2="5" />
+          <polyline points="9 5 19 5 19 15" />
+        </svg>
+        <span class="tool-shortcut">A</span>
+      </button>
+
+      <!-- Callout Bubble -->
+      <button class="tool-btn" data-tool="callout" title="ป้ายข้อความพร้อมลูกศรชี้ (C)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path
+            d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z" />
+        </svg>
+        <span class="tool-shortcut">C</span>
+      </button>
+
+      <!-- Rectangle Box -->
+      <button class="tool-btn" data-tool="rect" title="กรอบสี่เหลี่ยม (R)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <rect x="3" y="3" width="18" height="18" rx="2" />
+        </svg>
+        <span class="tool-shortcut">R</span>
+      </button>
+
+      <!-- Ellipse -->
+      <button class="tool-btn" data-tool="ellipse" title="วงกลม / วงรี (O)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <circle cx="12" cy="12" r="9" />
+        </svg>
+        <span class="tool-shortcut">O</span>
+      </button>
+
+      <!-- Pen / Freehand -->
+      <button class="tool-btn" data-tool="pen" title="ปากกาวาดเขียน (P)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M12 19l7-7 3 3-7 7-3-3z" />
+          <path d="M18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5z" />
+        </svg>
+        <span class="tool-shortcut">P</span>
+      </button>
+
+      <!-- Highlighter -->
+      <button class="tool-btn" data-tool="highlighter" title="ปากกาเน้นข้อความ (H)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M18 2l4 4-10 10H8v-4L18 2zM14 6l4 4M2 22h20" />
+        </svg>
+        <span class="tool-shortcut">H</span>
+      </button>
+
+      <!-- Text -->
+      <button class="tool-btn" data-tool="text" title="พิมพ์ข้อความ (T)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <polyline points="4 7 4 4 20 4 20 7" />
+          <line x1="12" y1="4" x2="12" y2="20" />
+          <line x1="8" y1="20" x2="16" y2="20" />
+        </svg>
+        <span class="tool-shortcut">T</span>
+      </button>
+
+      <!-- Blur / Pixelate (Privacy Censor) -->
+      <button class="tool-btn" data-tool="blur" title="เบลอเซ็นเซอร์ข้อมูลลับ (B)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <rect x="3" y="3" width="7" height="7" />
+          <rect x="14" y="3" width="7" height="7" />
+          <rect x="14" y="14" width="7" height="7" />
+          <rect x="3" y="14" width="7" height="7" />
+        </svg>
+        <span class="tool-shortcut">B</span>
+      </button>
+
+      <!-- Crop Tool -->
+      <button class="tool-btn" data-tool="crop" title="ครอบตัดรูปภาพ (X)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M6 2v14a2 2 0 0 0 2 2h14" />
+          <path d="M18 22V8a2 2 0 0 0-2-2H2" />
+        </svg>
+        <span class="tool-shortcut">X</span>
+      </button>
+
+      <!-- Magnify Loupe Tool (Snagit Signature) -->
+      <button class="tool-btn" data-tool="magnify" title="ซูมขยายเฉพาะจุด (M)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <circle cx="11" cy="11" r="8" />
+          <line x1="21" y1="21" x2="16.65" y2="16.65" />
+          <line x1="11" y1="8" x2="11" y2="14" />
+          <line x1="8" y1="11" x2="14" y2="11" />
+        </svg>
+        <span class="tool-shortcut">M</span>
+      </button>
+
+      <!-- Cut Out Tool (Snagit Signature) -->
+      <button class="tool-btn" data-tool="cutout" title="ตัดรอยต่อภาพ (K)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <circle cx="6" cy="6" r="3" />
+          <circle cx="6" cy="18" r="3" />
+          <line x1="20" y1="4" x2="8.12" y2="15.88" />
+          <line x1="14.47" y1="14.48" x2="20" y2="20" />
+          <line x1="8.12" y1="8.12" x2="12" y2="12" />
+        </svg>
+        <span class="tool-shortcut">K</span>
+      </button>
+    </aside>
+
+    <!-- Canvas Viewport -->
+    <div class="canvas-viewport" id="canvas-viewport">
+      <!-- Empty state when no image is loaded -->
+      <div class="canvas-empty-state" id="empty-state">
+        <div class="empty-card">
+          <div class="empty-icon-glow">
+            <svg class="empty-hero-icon" viewBox="0 0 48 48" fill="none">
+              <rect width="48" height="48" rx="12" fill="#1A202C" />
+              <path
+                d="M38 30C38 34.4183 34.4183 38 30 38H18C13.5817 38 10 34.4183 10 30V18C10 13.5817 13.5817 10 18 10H30C34.4183 10 38 13.5817 38 18V30Z"
+                stroke="url(#paint_hero)" stroke-width="2.5" />
+              <circle cx="24" cy="24" r="6" stroke="#00E5FF" stroke-width="2.5" />
+              <circle cx="32" cy="16" r="2" fill="#FF4757" />
+              <defs>
+                <linearGradient id="paint_hero" x1="10" y1="10" x2="38" y2="38" gradientUnits="userSpaceOnUse">
+                  <stop stop-color="#00C9A7" />
+                  <stop offset="1" stop-color="#3B82F6" />
+                </linearGradient>
+              </defs>
+            </svg>
+          </div>
+          <h2 class="empty-title">Ready to Capture & Annotate</h2>
+          <p class="empty-desc">กดปุ่ม <strong>Capture Screen</strong> ด้านบน หรือกด <strong>Ctrl+V</strong>
+            เพื่อวางภาพจากคลิปบอร์ดได้ทันที</p>
+
+          <div class="empty-actions-grid">
+            <button class="quick-action-card" id="card-capture-now">
+              <div class="card-icon" style="--accent: #FF4757;">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M6 2v4M2 6h4M18 2v4M22 6h-4M6 22v-4M2 18h4M18 22v-4M22 18h-4" />
+                </svg>
+              </div>
+              <div class="card-text">
+                <strong>ลากคลุมจับภาพหน้าจอ</strong>
+                <span>ลากพื้นที่ที่ต้องการบนหน้าจอ</span>
+              </div>
+            </button>
+
+            <button class="quick-action-card" id="card-paste-now">
+              <div class="card-icon" style="--accent: #3B82F6;">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" />
+                  <rect x="8" y="2" width="8" height="4" rx="1" />
+                </svg>
+              </div>
+              <div class="card-text">
+                <strong>วางจากคลิปบอร์ด</strong>
+                <span>Ctrl + V</span>
+              </div>
+            </button>
+
+            <button class="quick-action-card" id="card-record-now">
+              <div class="card-icon" style="--accent: #FF4757;">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <circle cx="12" cy="12" r="10" />
+                  <circle cx="12" cy="12" r="4" fill="currentColor" />
+                </svg>
+              </div>
+              <div class="card-text">
+                <strong>อัดวิดีโอหน้าจอ</strong>
+                <span>บันทึกเสียงและวิดีโอ</span>
+              </div>
+            </button>
+
+            <button class="quick-action-card" id="card-combine-now">
+              <div class="card-icon" style="--accent: #8B5CF6;">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <rect x="3" y="3" width="18" height="8" rx="2" />
+                  <rect x="3" y="13" width="18" height="8" rx="2" />
+                </svg>
+              </div>
+              <div class="card-text">
+                <strong>รวมภาพหลายรูป</strong>
+                <span>ต่อภาพแนวตั้ง แนวนอน ตาราง</span>
+              </div>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Main Canvas Container -->
+      <div class="canvas-container" id="canvas-container" style="display: none;">
+        <canvas id="main-canvas"></canvas>
+      </div>
+
+      <!-- Drag & Drop Stitching HUD (Appears when dragging an image over canvas) -->
+      <div class="canvas-drop-zones-hud" id="canvas-drop-zones" style="display: none;">
+        <div class="drop-zones-card">
+          <div class="drop-zones-header">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="22" height="22">
+              <rect x="3" y="3" width="18" height="8" rx="2" />
+              <rect x="3" y="13" width="18" height="8" rx="2" />
+            </svg>
+            <div class="drop-zones-header-text">
+              <strong>ลากรูปมาปล่อยเพื่อรวมภาพ (Drop to Combine)</strong>
+              <span>เลือกจุดที่ต้องการนำภาพใหม่มาต่อเข้าด้วยกัน</span>
+            </div>
+          </div>
+          <div class="drop-zones-grid">
+            <div class="drop-zone-cell" id="drop-cell-freeform" data-action="freeform">
+              <div class="drop-cell-icon">🖐️</div>
+              <div class="drop-cell-title">วางเป็นเลเยอร์ (ขนาด 100% เท่ากัน)</div>
+              <div class="drop-cell-desc">คงขนาดเต็มเท่าต้นฉบับ ลากจัดวางและย่อขยายอิสระ</div>
+            </div>
+            <div class="drop-zone-cell" id="drop-cell-bottom" data-action="bottom">
+              <div class="drop-cell-icon">⬇️</div>
+              <div class="drop-cell-title">ต่อด้านล่าง (เว้นระยะ 24px)</div>
+              <div class="drop-cell-desc">แยกเลเยอร์อิสระ ปรับกว้างพอดีกัน ขยับได้ทุกรูป</div>
+            </div>
+            <div class="drop-zone-cell" id="drop-cell-right" data-action="right">
+              <div class="drop-cell-icon">➡️</div>
+              <div class="drop-cell-title">ต่อด้านขวา (เว้นระยะ 24px)</div>
+              <div class="drop-cell-desc">แยกเลเยอร์อิสระ ปรับสูงพอดีกัน ขยับได้ทุกรูป</div>
+            </div>
+            <div class="drop-zone-cell" id="drop-cell-combine" data-action="combine">
+              <div class="drop-cell-icon">🧩</div>
+              <div class="drop-cell-title">เปิดเครื่องมือรวมภาพ</div>
+              <div class="drop-cell-desc">ปรับแต่งระยะห่าง ขอบ สีพื้นหลัง</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <!-- Bottom Recent Captures Shelf (Library Tray) -->
+  <footer class="app-shelf">
+    <div class="shelf-header">
+      <div class="shelf-header-left">
+        <span class="shelf-title">CAPTURES HISTORY & LIBRARY (ประวัติภาพที่เคยแคป)</span>
+        <span class="shelf-count" id="tray-count">0 items</span>
+      </div>
+      <div class="shelf-header-right">
+        <!-- Batch Selection Controls (Visible when items selected) -->
+        <div class="shelf-batch-actions" id="shelf-batch-actions" style="display: none;">
+          <span class="shelf-selected-counter" id="shelf-selected-count">เลือก 0 รูป</span>
+          <button class="shelf-action-btn btn-danger-soft" id="btn-delete-selected-tray"
+            title="ลบเฉพาะรูปที่เลือก (Delete / Backspace)">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <polyline points="3 6 5 6 21 6" />
+              <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+            </svg>
+            <span>🗑️ ลบที่เลือก (<span id="btn-del-count">0</span>)</span>
+          </button>
+          <button class="shelf-action-btn" id="btn-combine-selected-tray" title="นำรูปที่เลือกไปรวมภาพ">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <rect x="3" y="3" width="18" height="8" rx="2" />
+              <rect x="3" y="13" width="18" height="8" rx="2" />
+            </svg>
+            <span>รวมรูปที่เลือก</span>
+          </button>
+          <button class="shelf-action-btn" id="btn-cancel-select-tray" title="ยกเลิกการเลือก">
+            <span>ยกเลิก</span>
+          </button>
+          <div class="shelf-sep"></div>
+        </div>
+
+        <button class="shelf-action-btn" id="btn-select-all-tray"
+          title="เลือกรูปทั้งหมดในประวัติ (หรือคลิกที่รูปแล้วกด Ctrl+A)">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M9 11l3 3L22 4" />
+            <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" />
+          </svg>
+          <span>เลือกทั้งหมด (Ctrl+A)</span>
+        </button>
+
+        <button class="shelf-action-btn" id="btn-open-combine-modal" title="นำภาพที่เคยแคปไว้มารวมกัน">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <rect x="3" y="3" width="18" height="8" rx="2" />
+            <rect x="3" y="13" width="18" height="8" rx="2" />
+          </svg>
+          <span>🖼️ รวมภาพ (Combine)</span>
+        </button>
+        <button class="shelf-action-btn" id="btn-save-current-tray" title="บันทึกภาพปัจจุบันลงเครื่อง (Ctrl+S)">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z" />
+            <polyline points="17 21 17 13 7 13 7 21" />
+            <polyline points="7 3 7 8 15 8" />
+          </svg>
+          <span>Save Current</span>
+        </button>
+        <button class="shelf-action-btn btn-danger-soft" id="btn-clear-tray" title="ลบภาพทั้งหมดออกจากประวัติ">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <polyline points="3 6 5 6 21 6" />
+            <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+          </svg>
+          <span>Clear All</span>
+        </button>
+      </div>
+    </div>
+    <div class="shelf-list" id="tray-list">
+      <!-- Capture items dynamically injected here -->
+      <div class="shelf-empty-hint">ยังไม่มีภาพที่บันทึก กด <strong id="hint-capture-key">Ctrl + Q</strong>
+        บนหน้าจอใดก็ได้เพื่อเริ่มลากคลุมจับภาพ</div>
+    </div>
+  </footer>
+
+  <!-- Modal: Source Picker (Screens & Windows) -->
+  <div class="modal-backdrop" id="modal-source-picker" style="display: none;">
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <h3 class="modal-title">เลือกหน้าจอหรือหน้าต่างที่ต้องการจับภาพ</h3>
+        <button class="btn-icon modal-close" id="btn-close-source-modal">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <line x1="18" y1="6" x2="6" y2="18" />
+            <line x1="6" y1="6" x2="18" y2="18" />
+          </svg>
+        </button>
+      </div>
+
+      <div class="modal-tabs">
+        <button class="tab-btn active" data-tab="screens">🖥️ หน้าจอทั้งหมด (Screens)</button>
+        <button class="tab-btn" data-tab="windows">🪟 หน้าต่างโปรแกรม (Windows)</button>
+      </div>
+
+      <div class="modal-body">
+        <div class="sources-grid" id="sources-grid">
+          <!-- Source cards injected here -->
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Region Capture Snip Overlay -->
+  <div class="snip-overlay" id="snip-overlay" style="display: none;">
+    <div class="snip-crosshair-h" id="crosshair-h"></div>
+    <div class="snip-crosshair-v" id="crosshair-v"></div>
+    <div class="snip-selection" id="snip-selection">
+      <div class="snip-dims" id="snip-dims">0 × 0</div>
+    </div>
+    <div class="snip-tip">คลิกแล้วลากเพื่อครอบพื้นที่ที่ต้องการจับภาพ (กด Esc เพื่อยกเลิก)</div>
+  </div>
+
+  <!-- Floating Screen Recorder HUD -->
+  <div class="recorder-hud" id="recorder-hud" style="display: none;">
+    <div class="hud-indicator">
+      <span class="hud-dot"></span>
+      <span class="hud-status" id="hud-status">REC</span>
+    </div>
+    <div class="hud-timer" id="hud-timer">00:00</div>
+    <div class="hud-divider"></div>
+    <button class="hud-btn" id="btn-hud-pause" title="พักชั่วคราว / ทำต่อ (Pause/Resume)">
+      <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <rect x="6" y="4" width="4" height="16" />
+        <rect x="14" y="4" width="4" height="16" />
+      </svg>
+    </button>
+    <button class="hud-btn hud-btn-stop" id="btn-hud-stop" title="หยุดและดูตัวอย่าง (Stop & Preview)">
+      <svg class="icon-sm" viewBox="0 0 24 24" fill="currentColor">
+        <rect x="5" y="5" width="14" height="14" rx="2" />
+      </svg>
+      <span>Stop</span>
+    </button>
+  </div>
+
+  <!-- Modal: Video Recording Preview & Download -->
+  <div class="modal-backdrop" id="modal-video-preview" style="display: none;">
+    <div class="modal-dialog modal-lg">
+      <div class="modal-header">
+        <h3 class="modal-title">🎬 วิดีโอที่บันทึกเสร็จสมบูรณ์</h3>
+        <button class="btn-icon modal-close" id="btn-close-video-modal">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <line x1="18" y1="6" x2="6" y2="18" />
+            <line x1="6" y1="6" x2="18" y2="18" />
+          </svg>
+        </button>
+      </div>
+      <div class="modal-body">
+        <video id="preview-video-player" controls class="video-preview-player"></video>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-ghost" id="btn-discard-video">ยกเลิก / ไม่บันทึก</button>
+        <button class="btn btn-primary" id="btn-save-video">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z" />
+            <polyline points="17 21 17 13 7 13 7 21" />
+            <polyline points="7 3 7 8 15 8" />
+          </svg>
+          <span>💾 บันทึกไฟล์วิดีโอ (.webm)...</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Combine / Stitch Images Dialog -->
+  <div class="modal-backdrop" id="modal-combine-images" style="display: none;">
+    <div class="modal-dialog modal-xl">
+      <div class="modal-header">
+        <div class="modal-title-wrap">
+          <h3 class="modal-title">🖼️ เครื่องมือรวมภาพ (Combine / Stitch Images)</h3>
+          <span class="modal-subtitle">เลือกและเรียงภาพเพื่อนำมาต่อกันเป็นภาพเดียว</span>
+        </div>
+        <button class="btn-icon modal-close" id="btn-close-combine-modal">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <line x1="18" y1="6" x2="6" y2="18" />
+            <line x1="6" y1="6" x2="18" y2="18" />
+          </svg>
+        </button>
+      </div>
+
+      <div class="combine-modal-body">
+        <!-- Left Panel: Selected Images & Controls -->
+        <div class="combine-sidebar">
+          <!-- Image Management Section -->
+          <div class="combine-section">
+            <div class="combine-section-header">
+              <span class="combine-section-title">รูปภาพที่เลือก (<span id="combine-selected-count">0 ภาพ</span>)</span>
+              <div class="combine-section-actions">
+                <button class="btn-text-sm" id="btn-clear-combine-images">ล้างทั้งหมด</button>
+                <button class="btn-primary-sm" id="btn-add-combine-files">
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <line x1="12" y1="5" x2="12" y2="19" />
+                    <line x1="5" y1="12" x2="19" y2="12" />
+                  </svg>
+                  <span>+ เพิ่มภาพ</span>
+                </button>
+                <input type="file" id="combine-file-input" accept="image/*" multiple style="display: none;">
+              </div>
+            </div>
+
+            <!-- List of images in combine queue -->
+            <div class="combine-images-list" id="combine-images-list">
+              <!-- Cards injected here -->
+            </div>
+
+            <!-- Quick picker from History Tray -->
+            <div class="combine-history-section">
+              <span class="combine-sub-title">เลือกเพิ่มจากประวัติภาพที่เคยแคป:</span>
+              <div class="combine-history-picker" id="combine-history-picker">
+                <!-- Mini thumbnails injected here -->
+              </div>
+            </div>
+          </div>
+
+          <!-- Layout & Formatting Section -->
+          <div class="combine-section">
+            <span class="combine-section-title">รูปแบบการรวมภาพ</span>
+            <div class="combine-layout-group">
+              <button class="combine-layout-btn" data-layout="freeform"
+                title="จัดวางอิสระ (คลิกลากขยับรูปได้ตามใจบนพรีวิว)">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M5 9l-3 3 3 3M9 5l3-3 3-3M15 19l-3 3-3-3M19 9l3 3-3 3M2 12h20M12 2v20" />
+                </svg>
+                <span>🖐️ จัดวางอิสระ (ลากขยับได้)</span>
+              </button>
+              <button class="combine-layout-btn active" data-layout="vertical" title="ต่อภาพบน-ล่าง">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <rect x="5" y="3" width="14" height="7" rx="1.5" />
+                  <rect x="5" y="14" width="14" height="7" rx="1.5" />
+                </svg>
+                <span>แนวตั้ง (บน-ล่าง)</span>
+              </button>
+              <button class="combine-layout-btn" data-layout="horizontal" title="ต่อภาพซ้าย-ขวา">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <rect x="3" y="5" width="7" height="14" rx="1.5" />
+                  <rect x="14" y="5" width="7" height="14" rx="1.5" />
+                </svg>
+                <span>แนวนอน (ซ้าย-ขวา)</span>
+              </button>
+              <button class="combine-layout-btn" data-layout="grid" title="ตาราง 2 คอลัมน์">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <rect x="3" y="3" width="8" height="8" rx="1.5" />
+                  <rect x="13" y="3" width="8" height="8" rx="1.5" />
+                  <rect x="3" y="13" width="8" height="8" rx="1.5" />
+                  <rect x="13" y="13" width="8" height="8" rx="1.5" />
+                </svg>
+                <span>ตาราง (2 คอลัมน์)</span>
+              </button>
+              <button class="combine-layout-btn" data-layout="before-after"
+                title="เปรียบเทียบ ก่อน/หลัง (Before & After)">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <rect x="3" y="4" width="8" height="16" rx="1.5" />
+                  <rect x="13" y="4" width="8" height="16" rx="1.5" />
+                  <line x1="12" y1="2" x2="12" y2="22" stroke-dasharray="2 2" />
+                </svg>
+                <span>Before & After</span>
+              </button>
+            </div>
+
+            <div class="combine-options-grid">
+              <!-- Gap Setting -->
+              <div class="combine-option-row">
+                <div class="combine-option-label">
+                  <span>ระยะห่างระหว่างภาพ (Gap):</span>
+                  <span class="val-mono" id="val-combine-gap">24px</span>
+                </div>
+                <div class="combine-option-controls">
+                  <input type="range" class="range-slider" id="slider-combine-gap" min="0" max="60" value="24">
+                  <div class="combine-btn-pills">
+                    <button class="combine-gap-preset" data-gap="0">0</button>
+                    <button class="combine-gap-preset" data-gap="8">8</button>
+                    <button class="combine-gap-preset" data-gap="16">16</button>
+                    <button class="combine-gap-preset active" data-gap="24">24</button>
+                    <button class="combine-gap-preset" data-gap="32">32</button>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Padding Setting -->
+              <div class="combine-option-row">
+                <div class="combine-option-label">
+                  <span>ระยะขอบรอบนอก (Padding):</span>
+                </div>
+                <div class="combine-btn-pills">
+                  <button class="combine-pad-preset" data-pad="0">0px</button>
+                  <button class="combine-pad-preset active" data-pad="16">16px</button>
+                  <button class="combine-pad-preset" data-pad="28">28px</button>
+                </div>
+              </div>
+
+              <!-- Equalize Sizes Checkbox -->
+              <div class="combine-option-row">
+                <label class="combine-checkbox-label">
+                  <input type="checkbox" id="chk-combine-equalize" checked>
+                  <span>ปรับขนาดความกว้าง/ความสูงให้เท่ากันสวยงาม</span>
+                </label>
+              </div>
+
+              <!-- Background Color -->
+              <div class="combine-option-row">
+                <div class="combine-option-label">
+                  <span>สีพื้นหลัง:</span>
+                </div>
+                <div class="combine-bg-buttons">
+                  <button class="combine-bg-btn active" data-bg="#FFFFFF" style="background: #FFFFFF;"
+                    title="สีขาว"></button>
+                  <button class="combine-bg-btn" data-bg="#F1F5F9" style="background: #F1F5F9;"
+                    title="เทาอ่อน"></button>
+                  <button class="combine-bg-btn" data-bg="#0F172A" style="background: #0F172A;"
+                    title="สีกรมท่าเข้ม"></button>
+                  <button class="combine-bg-btn combine-bg-transparent" data-bg="transparent"
+                    title="โปร่งใส (Transparent)"></button>
+                  <input type="color" class="custom-color-picker" id="input-combine-custom-bg" value="#FFFFFF"
+                    title="เลือกสีเอง">
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Right Panel: Live Preview -->
+        <div class="combine-preview-area">
+          <div class="combine-preview-header">
+            <span class="preview-title">พรีวิวผลลัพธ์ (Live Preview)</span>
+            <span class="badge-dim" id="combine-preview-dims">0 × 0 px</span>
+          </div>
+          <div class="combine-preview-scroll">
+            <canvas id="combine-preview-canvas"></canvas>
+          </div>
+        </div>
+      </div>
+
+      <div class="modal-footer combine-footer">
+        <button class="btn btn-ghost" id="btn-cancel-combine">ยกเลิก</button>
+        <div class="combine-footer-right">
+          <button class="btn btn-secondary" id="btn-combine-save-file" title="บันทึกไฟล์ภาพลงเครื่อง">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z" />
+              <polyline points="17 21 17 13 7 13 7 21" />
+              <polyline points="7 3 7 8 15 8" />
+            </svg>
+            <span>Save Image...</span>
+          </button>
+          <button class="btn btn-success" id="btn-combine-to-clipboard" title="คัดลอกลงคลิปบอร์ดทันที">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <rect x="9" y="9" width="13" height="13" rx="2" ry="2" />
+              <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+            </svg>
+            <span>Copy Image</span>
+          </button>
+          <button class="btn btn-primary" id="btn-combine-to-editor" title="เปิดใน Snagit Editor เพื่อมาร์กอัปต่อ">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M12 20h9" />
+              <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
+            </svg>
+            <span>เปิดใน Editor มาร์กอัปต่อ ✨</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Hotkey & Settings Configuration -->
+  <div class="modal-backdrop" id="modal-settings" style="display: none;">
+    <div class="modal-dialog modal-settings-dialog">
+      <div class="modal-header">
+        <div class="modal-header-left">
+          <h3 class="modal-title">⚙️ ตั้งค่าคีย์ลัด SnapFlow (Shortcut Hotkeys)</h3>
+          <p class="modal-subtitle">กำหนดคีย์ลัดสำหรับจับภาพ ย่อ/ขยายหน้าต่าง หรือเปิดเครื่องมือรวมภาพได้ตามใจชอบ</p>
+        </div>
+        <button class="btn-icon modal-close" id="btn-close-settings-modal">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <line x1="18" y1="6" x2="6" y2="18" />
+            <line x1="6" y1="6" x2="18" y2="18" />
+          </svg>
+        </button>
+      </div>
+
+      <div class="modal-body settings-modal-body">
+        <!-- Capture Hotkey Field -->
+        <div class="settings-row">
+          <div class="settings-field-info">
+            <label class="settings-label" for="input-hotkey-capture">📸 คีย์ลัดจับภาพหน้าจอ (Screen Capture)</label>
+            <span class="settings-hint">กดใช้งานได้ทุกที่ แม้อยู่ในโปรแกรมอื่น เช่น Chrome, Excel, หรือเกม</span>
+          </div>
+          <div class="settings-input-group">
+            <input type="text" id="input-hotkey-capture" class="hotkey-input" placeholder="คลิกแล้วกดปุ่มบนคีย์บอร์ด..."
+              readonly>
+            <button class="btn-icon-clear" id="btn-clear-hotkey-capture" title="ล้างค่า">✕</button>
+          </div>
+          <div class="hotkey-presets">
+            <span class="preset-label">ตัวเลือกยอดนิยม:</span>
+            <button class="btn-pill-preset" data-target="capture" data-key="PrintScreen">PrintScreen</button>
+            <button class="btn-pill-preset" data-target="capture" data-key="Ctrl+Q">Ctrl + Q</button>
+            <button class="btn-pill-preset" data-target="capture" data-key="Ctrl+Shift+C">Ctrl + Shift + C</button>
+            <button class="btn-pill-preset" data-target="capture" data-key="Alt+A">Alt + A</button>
+          </div>
+        </div>
+
+        <div class="settings-separator"></div>
+
+        <!-- Toggle App Window Hotkey Field -->
+        <div class="settings-row">
+          <div class="settings-field-info">
+            <label class="settings-label" for="input-hotkey-toggle">🪟 ซ่อน / แสดงหน้าต่าง SnapFlow</label>
+            <span class="settings-hint">สลับเปิดหรือซ่อนหน้าต่างโปรแกรมอย่างรวดเร็ว</span>
+          </div>
+          <div class="settings-input-group">
+            <input type="text" id="input-hotkey-toggle" class="hotkey-input" placeholder="คลิกแล้วกดปุ่มบนคีย์บอร์ด..."
+              readonly>
+            <button class="btn-icon-clear" id="btn-clear-hotkey-toggle" title="ล้างค่า">✕</button>
+          </div>
+          <div class="hotkey-presets">
+            <span class="preset-label">ตัวเลือกยอดนิยม:</span>
+            <button class="btn-pill-preset" data-target="toggle" data-key="Ctrl+Shift+S">Ctrl + Shift + S</button>
+            <button class="btn-pill-preset" data-target="toggle" data-key="Alt+S">Alt + S</button>
+            <button class="btn-pill-preset" data-target="toggle" data-key="Ctrl+Shift+Z">Ctrl + Shift + Z</button>
+          </div>
+        </div>
+
+        <div class="settings-separator"></div>
+
+        <!-- Open Combiner Hotkey Field -->
+        <div class="settings-row">
+          <div class="settings-field-info">
+            <label class="settings-label" for="input-hotkey-combiner">🖼️ เปิดหน้าต่างรวมภาพทันที (Image
+              Combiner)</label>
+            <span class="settings-hint">คีย์ลัดด่วนเปิดโหมดรวมภาพหลายๆ ภาพเข้าด้วยกัน</span>
+          </div>
+          <div class="settings-input-group">
+            <input type="text" id="input-hotkey-combiner" class="hotkey-input"
+              placeholder="คลิกแล้วกดปุ่มบนคีย์บอร์ด..." readonly>
+            <button class="btn-icon-clear" id="btn-clear-hotkey-combiner" title="ล้างค่า">✕</button>
+          </div>
+          <div class="hotkey-presets">
+            <span class="preset-label">ตัวเลือกยอดนิยม:</span>
+            <button class="btn-pill-preset" data-target="combiner" data-key="Ctrl+Shift+M">Ctrl + Shift + M</button>
+            <button class="btn-pill-preset" data-target="combiner" data-key="Alt+C">Alt + C</button>
+          </div>
+        </div>
+
+        <div class="settings-tip-box">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="12" cy="12" r="10" />
+            <line x1="12" y1="16" x2="12" y2="12" />
+            <line x1="12" y1="8" x2="12.01" y2="8" />
+          </svg>
+          <div class="tip-content">
+            <strong>วิธีตั้งค่า:</strong> คลิกที่ช่องข้อความ แล้วกดคีย์ลัดที่ต้องการบนแป้นพิมพ์ได้ทันที (รองรับ Ctrl,
+            Alt, Shift ผสมกับตัวอักษร หรือปุ่มเดี่ยวเช่น PrintScreen, F1-F12)
+          </div>
+        </div>
+      </div>
+
+      <div class="modal-footer settings-footer">
+        <button class="btn btn-ghost" id="btn-reset-shortcuts" title="รีเซ็ตเป็นค่าเริ่มต้น">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+            <path d="M3 3v5h5" />
+          </svg>
+          <span>คืนค่าเริ่มต้น (Default)</span>
+        </button>
+        <div class="settings-footer-right">
+          <button class="btn btn-secondary" id="btn-cancel-settings">ยกเลิก</button>
+          <button class="btn btn-primary" id="btn-save-settings">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <polyline points="20 6 9 17 4 12" />
+            </svg>
+            <span>บันทึกการตั้งค่า (Save Shortcuts)</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: GitHub In-App Auto-Updater -->
+  <div class="modal-backdrop" id="modal-app-updater" style="display: none;">
+    <div class="modal-dialog" style="max-width: 520px; width: 92%;">
+      <div class="modal-header">
+        <div class="modal-title-wrap">
+          <h3 class="modal-title">🔄 อัปเดตโปรแกรมผ่าน GitHub (ไม่ต้องลงใหม่)</h3>
+          <span class="modal-subtitle">ซิงค์เวอร์ชันล่าสุดขนาดเล็ก (~300 KB) แล้วรีสตาร์ทพร้อมใช้ใน 3 วินาที</span>
+        </div>
+        <button class="btn-icon modal-close" id="btn-close-updater-modal">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <line x1="18" y1="6" x2="6" y2="18" />
+            <line x1="6" y1="6" x2="18" y2="18" />
+          </svg>
+        </button>
+      </div>
+
+      <div style="padding: 18px 20px; display: flex; flex-direction: column; gap: 14px;">
+        <div style="display: flex; align-items: center; justify-content: space-between; background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 10px; padding: 10px 14px;">
+          <div>
+            <div style="font-size: 12px; color: #64748B;">เวอร์ชันที่ใช้งานอยู่</div>
+            <div style="font-size: 16px; font-weight: 800; color: #0F172A;" id="lbl-current-version">v1.2.0</div>
+          </div>
+          <button class="btn btn-secondary" id="btn-check-update-now">🔍 เช็คอัปเดตเดี๋ยวนี้</button>
+        </div>
+
+        <div>
+          <label style="display: block; font-size: 12.5px; font-weight: 700; color: #1E293B; margin-bottom: 5px;">
+            🔗 ลิงก์ GitHub Repository (เช่น <code>username/myprogram</code> หรือ URL เต็ม):
+          </label>
+          <div style="display: flex; gap: 8px;">
+            <input type="text" id="input-update-repo" placeholder="เช่น yourname/myprogram หรือ https://github.com/yourname/myprogram"
+              style="flex: 1; padding: 8px 11px; border: 1px solid #CBD5E1; border-radius: 8px; font-size: 12.5px; outline: none;">
+            <button class="btn btn-primary" id="btn-save-update-repo">บันทึก</button>
+          </div>
+        </div>
+
+        <label style="display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: #334155; cursor: pointer;">
+          <input type="checkbox" id="chk-auto-apply-update">
+          <span>⚡ อัปเดตให้อัตโนมัติทันทีที่เปิดโปรแกรมเมื่อพบเวอร์ชันใหม่ (Auto-Update)</span>
+        </label>
+
+        <div id="updater-status-box" style="background: #EFF6FF; border: 1px solid #BFDBFE; border-radius: 10px; padding: 12px 14px; font-size: 12.5px; color: #1E3A8A; line-height: 1.5;">
+          กรอกชื่อ GitHub Repo แล้วกด <strong>เช็คอัปเดตเดี๋ยวนี้</strong> เพื่อตรวจสอบเวอร์ชันล่าสุด
+        </div>
+
+        <button class="btn btn-success" id="btn-apply-update-now" style="display: none; width: 100%; justify-content: center; padding: 10px; font-size: 13.5px; font-weight: 800;">
+          🚀 ดาวน์โหลดและอัปเดตเป็นเวอร์ชันใหม่ทันที (รีสตาร์ทอัตโนมัติ)
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Notification Toast -->
+  <div class="toast-notification" id="toast">
+    <svg class="toast-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+      <polyline points="20 6 9 17 4 12" />
+    </svg>
+    <span class="toast-message" id="toast-message">Copied to clipboard!</span>
+  </div>
+
+  <!-- Application Logic Scripts -->
+  <script src="tools.js"></script>
+  <script src="editor.js"></script>
+  <script src="capture.js"></script>
+  <script src="combiner.js"></script>
+  <script src="app.js"></script>
+</body>
+
+</html>

@@ -1,0 +1,20 @@
+# Local AI / IDE / Secret configs (NEVER push to public repo)
+.agents/
+.vscode/
+.env
+.env.*
+
+# Dependencies & build artifacts (large 160MB Electron runtime is distributed via GitHub Releases, not Git tree)
+node_modules/
+apps/snagit-studio/node_modules/
+apps/snagit-studio/dist/
+
+# Logs & temporary files
+*.log
+.tmp_*
+Thumbs.db
+.DS_Store
+
+# Keep lightweight Hot-Patch update zip tracked for GitHub Auto-Update!
+!apps/snagit-studio/releases/
+!apps/snagit-studio/releases/app-update.zip

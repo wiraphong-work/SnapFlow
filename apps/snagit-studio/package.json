@@ -1,0 +1,21 @@
+{
+    "name":  "snapflow",
+    "version":  "1.2.1",
+    "description":  "SnapFlow - Screen Capture, Scrolling Stitcher, Video Recorder \u0026 Annotator Desktop App",
+    "main":  "main.js",
+    "scripts":  {
+                    "start":  "electron .",
+                    "build:exe":  "electron-packager . SnapFlow --platform=win32 --arch=x64 --icon=assets/icon.ico --out=dist --overwrite",
+                    "publish:update":  "powershell -ExecutionPolicy Bypass -File ../../scripts/publish-update.ps1"
+                },
+    "keywords":  [
+                     "snapflow",
+                     "screen-capture",
+                     "scrolling-capture",
+                     "panoramic-stitch",
+                     "screen-recorder",
+                     "annotator"
+                 ],
+    "author":  "wiraphong-work",
+    "license":  "ISC"
+}

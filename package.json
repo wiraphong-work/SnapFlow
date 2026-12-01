@@ -1,0 +1,25 @@
+{
+  "name": "myprogram",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "snagit": "cmd /c \"set ELECTRON_RUN_AS_NODE=& electron ./apps/snagit-studio\"",
+    "snagit:build": "npm --prefix apps/snagit-studio run build:exe",
+    "rea": "rea",
+    "rea:mcp": "rea mcp",
+    "rea:doctor": "rea mcp doctor",
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "dependencies": {
+    "rea-agents": "^6.7.0"
+  },
+  "devDependencies": {
+    "electron": "^45.2.1",
+    "electron-packager": "^17.1.2"
+  }
+}

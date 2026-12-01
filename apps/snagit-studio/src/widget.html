@@ -1,0 +1,630 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8">
+  <title>SnapFlow Quick Widget</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: transparent;
+      user-select: none;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Plus Jakarta Sans", sans-serif;
+    }
+
+    /* Container adapts to top, right, or left screen edge */
+    #widget-root {
+      position: absolute;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+
+    body.edge-top #widget-root {
+      top: 0;
+      left: 50%;
+      transform: translateX(-50%);
+    }
+
+    body.edge-right #widget-root {
+      top: 16px;
+      right: 0;
+      align-items: flex-end;
+    }
+
+    body.edge-left #widget-root {
+      top: 16px;
+      left: 0;
+      align-items: flex-start;
+    }
+
+    /* =========================================
+       1. COLLAPSED EDGE TAB ("ติ่งขอบจอ" ธีมสว่าง)
+       ========================================= */
+    .edge-tab {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      background: linear-gradient(180deg, #FFFFFF 0%, #F8FAFC 100%);
+      border: 1px solid #CBD5E1;
+      box-shadow: 0 3px 12px rgba(15, 23, 42, 0.14), 0 1px 3px rgba(0, 102, 255, 0.12);
+      cursor: pointer;
+      transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+      position: relative;
+      z-index: 20;
+    }
+
+    body.edge-top .edge-tab {
+      width: 152px;
+      height: 19px;
+      border-top: none;
+      border-radius: 0 0 12px 12px;
+      padding: 0 12px;
+    }
+
+    body.edge-right .edge-tab {
+      width: 19px;
+      height: 144px;
+      flex-direction: column;
+      border-right: none;
+      border-radius: 12px 0 0 12px;
+      padding: 12px 0;
+    }
+
+    body.edge-left .edge-tab {
+      width: 19px;
+      height: 144px;
+      flex-direction: column;
+      border-left: none;
+      border-radius: 0 12px 12px 0;
+      padding: 12px 0;
+    }
+
+    .tab-red-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #FF334B;
+      box-shadow: 0 0 0 2px rgba(255, 51, 75, 0.22);
+      flex-shrink: 0;
+    }
+
+    .tab-label {
+      font-size: 10.5px;
+      font-weight: 800;
+      color: #334155;
+      letter-spacing: 0.2px;
+      line-height: 1;
+    }
+
+    body.edge-right .tab-label,
+    body.edge-left .tab-label {
+      writing-mode: vertical-rl;
+      text-orientation: mixed;
+    }
+
+    .tab-grip {
+      display: flex;
+      gap: 3px;
+    }
+
+    body.edge-right .tab-grip,
+    body.edge-left .tab-grip {
+      flex-direction: column;
+    }
+
+    .tab-grip span {
+      width: 3px;
+      height: 3px;
+      border-radius: 50%;
+      background: #94A3B8;
+    }
+
+    #widget-root.expanded .edge-tab {
+      background: linear-gradient(180deg, #EFF6FF 0%, #DBEAFE 100%);
+      border-color: #60A5FA;
+    }
+
+    #widget-root.expanded .tab-grip span {
+      background: #3B82F6;
+    }
+
+    body.edge-top #widget-root.expanded .edge-tab {
+      width: 172px;
+      height: 22px;
+    }
+
+    /* =========================================
+       2. EXPANDED HOVER PANEL (LIGHT THEME)
+       ========================================= */
+    .oneclick-drawer {
+      width: 326px;
+      background: rgba(255, 255, 255, 0.98);
+      border: 1px solid #CBD5E1;
+      border-radius: 16px;
+      box-shadow: 0 14px 32px rgba(15, 23, 42, 0.16), 0 2px 8px rgba(15, 23, 42, 0.06);
+      backdrop-filter: blur(16px);
+      color: #0F172A;
+      margin-top: 6px;
+      padding: 12px;
+      opacity: 0;
+      pointer-events: none;
+      transform: translateY(-10px) scale(0.96);
+      transform-origin: top center;
+      transition: opacity 0.18s ease, transform 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    body.edge-right .oneclick-drawer {
+      position: absolute;
+      top: 0;
+      right: 24px;
+      margin-top: 0;
+      transform: translateX(10px) scale(0.96);
+      transform-origin: center right;
+    }
+
+    body.edge-left .oneclick-drawer {
+      position: absolute;
+      top: 0;
+      left: 24px;
+      margin-top: 0;
+      transform: translateX(-10px) scale(0.96);
+      transform-origin: center left;
+    }
+
+    #widget-root.expanded .oneclick-drawer {
+      opacity: 1;
+      pointer-events: auto;
+      transform: translate(0, 0) scale(1);
+    }
+
+    /* Header row inside drawer: Drag handle + Main Red Capture Button */
+    .drawer-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding-bottom: 9px;
+      border-bottom: 1px solid #F1F5F9;
+      margin-bottom: 8px;
+    }
+
+    .drag-pill {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 11.5px;
+      font-weight: 700;
+      color: #334155;
+      cursor: grab;
+      padding: 5px 9px;
+      border-radius: 8px;
+      background: #F8FAFC;
+      border: 1px solid #E2E8F0;
+      transition: background 0.14s ease;
+    }
+
+    .drag-pill:hover {
+      background: #F1F5F9;
+    }
+
+    .drag-pill:active {
+      cursor: grabbing;
+      background: #EFF6FF;
+      border-color: #93C5FD;
+    }
+
+    .btn-red-capture {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      background: linear-gradient(135deg, #FF334B, #E11D48);
+      color: #FFFFFF;
+      border: none;
+      border-radius: 20px;
+      padding: 7px 14px;
+      font-size: 12.5px;
+      font-weight: 800;
+      letter-spacing: 0.2px;
+      cursor: pointer;
+      box-shadow: 0 4px 12px rgba(255, 51, 75, 0.32);
+      transition: transform 0.14s ease, box-shadow 0.14s ease;
+    }
+
+    .btn-red-capture:hover {
+      transform: scale(1.04);
+      box-shadow: 0 6px 16px rgba(255, 51, 75, 0.45);
+    }
+
+    .red-lens {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: #FFFFFF;
+      box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.38);
+    }
+
+    /* Dropdown Tools List */
+    .tools-section-label {
+      font-size: 10px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      color: #64748B;
+      padding: 2px 6px 5px;
+    }
+
+    .tool-list {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+
+    .w-item {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      width: 100%;
+      text-align: left;
+      background: #FFFFFF;
+      border: 1px solid transparent;
+      border-radius: 10px;
+      padding: 7px 9px;
+      color: #0F172A;
+      cursor: pointer;
+      transition: all 0.14s ease;
+    }
+
+    .w-item:hover {
+      background: #EFF6FF;
+      border-color: #BFDBFE;
+    }
+
+    .w-item.highlight-pano {
+      background: linear-gradient(90deg, #FFFBEB, #FEF3C7);
+      border-color: #FDE68A;
+    }
+
+    .w-item.highlight-pano:hover {
+      background: linear-gradient(90deg, #FEF3C7, #FDE68A);
+      border-color: #F59E0B;
+    }
+
+    .w-icon {
+      width: 29px;
+      height: 29px;
+      border-radius: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      font-size: 14px;
+      background: #F1F5F9;
+    }
+
+    .w-icon.yellow {
+      background: #FEF3C7;
+      border: 1px solid #FDE68A;
+    }
+
+    .w-icon.blue {
+      background: #DBEAFE;
+      border: 1px solid #BFDBFE;
+    }
+
+    .w-icon.red {
+      background: #FFE4E6;
+      border: 1px solid #FECDD3;
+    }
+
+    .w-text {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .w-title {
+      font-size: 12px;
+      font-weight: 700;
+      color: #0F172A;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .w-sub {
+      font-size: 10.5px;
+      color: #64748B;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .badge-pano {
+      background: #F59E0B;
+      color: #FFFFFF;
+      font-size: 9px;
+      font-weight: 800;
+      padding: 1px 5px;
+      border-radius: 4px;
+    }
+
+    .drawer-divider {
+      height: 1px;
+      background: #E2E8F0;
+      margin: 7px 0;
+    }
+
+    .drawer-footer {
+      display: flex;
+      justify-content: space-between;
+      gap: 6px;
+      margin-top: 4px;
+    }
+
+    .btn-footer-mini {
+      flex: 1;
+      background: #F8FAFC;
+      border: 1px solid #E2E8F0;
+      color: #334155;
+      border-radius: 8px;
+      padding: 5px 8px;
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.14s ease;
+    }
+
+    .btn-footer-mini:hover {
+      background: #EFF6FF;
+      border-color: #93C5FD;
+      color: #0066FF;
+    }
+  </style>
+</head>
+<body class="edge-top">
+  <div id="widget-root">
+    <!-- Tiny Edge Tab ("ติ่งขอบจอ" ธีมสว่าง) -->
+    <div class="edge-tab" id="edge-tab" title="ชี้เมาส์เพื่อเปิดเมนูแคปด่วน SnapFlow Quick (ลากเพื่อย้ายตำแหน่งได้)">
+      <span class="tab-red-dot"></span>
+      <span class="tab-label">SnapFlow</span>
+      <div class="tab-grip">
+        <span></span><span></span><span></span>
+      </div>
+    </div>
+
+    <!-- Hover Slide-Out Dropdown Menu -->
+    <div class="oneclick-drawer" id="oneclick-drawer">
+      <div class="drawer-top">
+        <div class="drag-pill" id="drag-handle" title="คลิกค้างแล้วลากเพื่อย้ายตำแหน่งติ่งไปไว้ขอบบน ซ้าย หรือขวาของจอ">
+          <span>⠿</span>
+          <span>SnapFlow Quick</span>
+        </div>
+        <button class="btn-red-capture" data-action="capture-all" title="เปิดโหมดแคปหน้าจอพร้อมลูกศรเลื่อน">
+          <span class="red-lens"></span>
+          <span>Capture</span>
+        </button>
+      </div>
+
+      <div class="tools-section-label">โหมดแคปหน้าจอ & ต่อภาพ (Scroll / Merge)</div>
+      <div class="tool-list">
+        <button class="w-item highlight-pano" data-action="capture-panoramic">
+          <div class="w-icon yellow">↔️</div>
+          <div class="w-text">
+            <div class="w-title">Panoramic เลื่อนแคปเอง <span class="badge-pano">MERGE</span></div>
+            <div class="w-sub">ค่อยๆ เลื่อนลง หรือซ้าย-ขวา แล้วรวมรูปอัตโนมัติ</div>
+          </div>
+        </button>
+
+        <button class="w-item" data-action="capture-scroll-down">
+          <div class="w-icon yellow">⬇️</div>
+          <div class="w-text">
+            <div class="w-title">แคปเลื่อนลงอัตโนมัติ (↓)</div>
+            <div class="w-sub">ไหลเลื่อนหน้าจอลงแบบนุ่มนวลแล้ว Merge ภาพ</div>
+          </div>
+        </button>
+
+        <button class="w-item" data-action="capture-scroll-right">
+          <div class="w-icon yellow">➡️</div>
+          <div class="w-text">
+            <div class="w-title">แคปเลื่อนขวาอัตโนมัติ (→)</div>
+            <div class="w-sub">ไหลเลื่อนหน้าจอไปขวาและต่อภาพแนวนอน</div>
+          </div>
+        </button>
+
+        <button class="w-item" data-action="capture-all">
+          <div class="w-icon blue">🎯</div>
+          <div class="w-text">
+            <div class="w-title">ลากคลุมพื้นที่ + ลูกศร (All-in-One)</div>
+            <div class="w-sub">เลือกพื้นที่อิสระ หรือกดลูกศรที่ขอบกรอบ</div>
+          </div>
+        </button>
+
+        <button class="w-item" data-action="capture-fullscreen">
+          <div class="w-icon blue">🖥️</div>
+          <div class="w-text">
+            <div class="w-title">แคปเต็มหน้าจอทันที</div>
+            <div class="w-sub">จับภาพทั้งหน้าจอในคลิกเดียว</div>
+          </div>
+        </button>
+
+        <button class="w-item" data-action="record-video">
+          <div class="w-icon red">🎥</div>
+          <div class="w-text">
+            <div class="w-title">อัดวิดีโอหน้าจอ (Record Video)</div>
+            <div class="w-sub">บันทึกวิดีโอหน้าจอพร้อมเสียงไมค์</div>
+          </div>
+        </button>
+      </div>
+
+      <div class="drawer-divider"></div>
+
+      <div class="drawer-footer">
+        <button class="btn-footer-mini" data-action="open-editor">🖼️ เปิด Editor</button>
+        <button class="btn-footer-mini" data-action="open-combiner">🧩 รวมภาพ</button>
+        <button class="btn-footer-mini" data-action="hide-widget" title="ซ่อนติ่งขอบจอ (เปิดใหม่ได้ในหน้าโปรแกรม)">🙈 ซ่อนติ่ง</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const root = document.getElementById('widget-root');
+    const tab = document.getElementById('edge-tab');
+    const drawer = document.getElementById('oneclick-drawer');
+    const dragHandle = document.getElementById('drag-handle');
+
+    let isInteractive = false;
+    let isDragging = false;
+    let collapseTimer = null;
+
+    function applyEdgeClass(cfg) {
+      if (!cfg || !cfg.edge) return;
+      document.body.className = 'edge-' + cfg.edge;
+    }
+
+    if (window.snagitAPI) {
+      if (window.snagitAPI.getWidgetConfig) {
+        window.snagitAPI.getWidgetConfig().then(applyEdgeClass).catch(() => {});
+      }
+      if (window.snagitAPI.onWidgetEdgeChanged) {
+        window.snagitAPI.onWidgetEdgeChanged(applyEdgeClass);
+      }
+    }
+
+    function setExpanded(expand) {
+      if (collapseTimer) {
+        clearTimeout(collapseTimer);
+        collapseTimer = null;
+      }
+      if (expand) {
+        root.classList.add('expanded');
+        if (!isInteractive) {
+          isInteractive = true;
+          if (window.snagitAPI && window.snagitAPI.setWidgetInteractive) {
+            window.snagitAPI.setWidgetInteractive(true);
+          }
+        }
+      } else {
+        collapseTimer = setTimeout(() => {
+          if (isDragging) return;
+          root.classList.remove('expanded');
+          if (isInteractive) {
+            isInteractive = false;
+            if (window.snagitAPI && window.snagitAPI.setWidgetInteractive) {
+              window.snagitAPI.setWidgetInteractive(false);
+            }
+          }
+        }, 200);
+      }
+    }
+
+    function pointInsideRect(x, y, rect, pad = 10) {
+      return (
+        x >= rect.left - pad &&
+        x <= rect.right + pad &&
+        y >= rect.top - pad &&
+        y <= rect.bottom + pad
+      );
+    }
+
+    window.addEventListener('mousemove', (e) => {
+      if (isDragging) {
+        if (window.snagitAPI && window.snagitAPI.moveWidget) {
+          window.snagitAPI.moveWidget({ screenX: e.screenX, screenY: e.screenY });
+        }
+        return;
+      }
+
+      const tabRect = tab.getBoundingClientRect();
+      const onTab = pointInsideRect(e.clientX, e.clientY, tabRect, 8);
+      const isCurrentlyExpanded = root.classList.contains('expanded');
+
+      if (onTab) {
+        setExpanded(true);
+      } else if (isCurrentlyExpanded) {
+        const drawerRect = drawer.getBoundingClientRect();
+        const onDrawer = pointInsideRect(e.clientX, e.clientY, drawerRect, 14);
+        if (onDrawer) {
+          if (collapseTimer) {
+            clearTimeout(collapseTimer);
+            collapseTimer = null;
+          }
+        } else {
+          setExpanded(false);
+        }
+      }
+    });
+
+    document.addEventListener('mouseleave', () => {
+      if (!isDragging) {
+        setExpanded(false);
+      }
+    });
+
+    function startDrag(e) {
+      if (e.button !== 0) return;
+      isDragging = true;
+      e.preventDefault();
+    }
+
+    dragHandle.addEventListener('mousedown', startDrag);
+    tab.addEventListener('mousedown', (e) => {
+      if (e.button !== 0) return;
+      const startSX = e.screenX;
+      const startSY = e.screenY;
+      let moved = false;
+
+      const onMove = (me) => {
+        if (Math.hypot(me.screenX - startSX, me.screenY - startSY) > 5) {
+          moved = true;
+          isDragging = true;
+          if (window.snagitAPI && window.snagitAPI.moveWidget) {
+            window.snagitAPI.moveWidget({ screenX: me.screenX, screenY: me.screenY });
+          }
+        }
+      };
+
+      const onUp = () => {
+        window.removeEventListener('mousemove', onMove);
+        window.removeEventListener('mouseup', onUp);
+        if (!moved) {
+          triggerAction('capture-all');
+        }
+        setTimeout(() => { isDragging = false; }, 50);
+      };
+
+      window.addEventListener('mousemove', onMove);
+      window.addEventListener('mouseup', onUp);
+    });
+
+    window.addEventListener('mouseup', () => {
+      if (isDragging) {
+        isDragging = false;
+      }
+    });
+
+    function triggerAction(action) {
+      root.classList.remove('expanded');
+      isInteractive = false;
+      if (window.snagitAPI && window.snagitAPI.widgetAction) {
+        window.snagitAPI.widgetAction(action);
+      }
+    }
+
+    document.querySelectorAll('[data-action]').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const act = btn.getAttribute('data-action');
+        if (act) triggerAction(act);
+      });
+    });
+  </script>
+</body>
+</html>

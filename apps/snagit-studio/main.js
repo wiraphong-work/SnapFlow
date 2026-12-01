@@ -1,0 +1,1885 @@
+const {
+  app,
+  BrowserWindow,
+  ipcMain,
+  desktopCapturer,
+  clipboard,
+  ClipboardItem,
+  nativeImage,
+  dialog,
+  screen,
+  globalShortcut,
+  Tray,
+  Menu
+} = require('electron');
+const path = require('path');
+const fs = require('fs');
+const { spawn } = require('child_process');
+
+app.setName('SnagitStudio');
+
+const debugLogPath = path.join(process.env.APPDATA || (process.env.USERPROFILE + '\\AppData\\Roaming'), 'SnagitStudio', 'debug.log');
+function debugLog(...args) {
+  try {
+    const dir = path.dirname(debugLogPath);
+    if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+    const line = `[${new Date().toISOString()}] ${args.map(a => typeof a === 'object' ? JSON.stringify(a) : String(a)).join(' ')}\n`;
+    fs.appendFileSync(debugLogPath, line);
+  } catch (e) { }
+  console.log(...args);
+}
+
+debugLog('SnagitStudio initializing... argv:', process.argv);
+
+// Robust cross-version image clipboard writer (Electron 45+ W3C ClipboardItem & legacy fallback)
+async function writeImageToClipboard(dataUrl) {
+  try {
+    if (!dataUrl) return { success: false, error: 'No data URL provided' };
+    const base64Data = dataUrl.replace(/^data:image\/\w+;base64,/, '');
+    const buffer = Buffer.from(base64Data, 'base64');
+
+    const ItemClass = (typeof ClipboardItem !== 'undefined') ? ClipboardItem : (require('electron').ClipboardItem || globalThis.ClipboardItem);
+
+    if (ItemClass && clipboard && typeof clipboard.write === 'function') {
+      const blob = new Blob([buffer], { type: 'image/png' });
+      const item = new ItemClass({
+        'image/png': blob,
+        'text/html': `<img src="${dataUrl}">`
+      });
+      await clipboard.write([item]);
+      return { success: true };
+    }
+
+    if (clipboard && typeof clipboard.writeImage === 'function') {
+      const img = nativeImage.createFromDataURL(dataUrl);
+      clipboard.writeImage(img);
+      return { success: true };
+    }
+
+    return { success: false, error: 'Clipboard API not available' };
+  } catch (error) {
+    console.error('Failed to copy image to clipboard:', error);
+    return { success: false, error: error.message };
+  }
+}
+
+// Keep Node event loop active during startup until window is ready
+const keepAliveTimer = setInterval(() => { }, 10000);
+
+process.on('exit', (code) => {
+  debugLog('process exit event, code:', code);
+});
+app.on('quit', (event, exitCode) => {
+  debugLog('app quit event, exitCode:', exitCode);
+});
+process.on('uncaughtException', (err) => {
+  debugLog('CRITICAL UncaughtException:', err.stack || err);
+});
+process.on('unhandledRejection', (reason) => {
+  debugLog('CRITICAL UnhandledRejection:', reason);
+});
+
+let mainWindow = null;
+let snipperWindow = null;
+let widgetWindow = null;
+let recorderHudWindow = null;
+let currentSnipData = null;
+let tray = null;
+let isQuitting = false;
+let isLiveScrollActive = false;
+let wasMainVisibleBeforeSnip = false;
+const isHiddenLaunch = process.argv.includes('--hidden');
+
+// Snagit OneClick Floating Edge Widget Configuration ("ติ่งลัดขอบจอ")
+const widgetConfigFile = path.join(app.getPath('userData'), 'widget_config.json');
+const DEFAULT_WIDGET_CONFIG = {
+  enabled: true,
+  edge: 'top', // 'top' | 'right' | 'left'
+  offsetRatio: 0.68
+};
+
+function readWidgetConfig() {
+  try {
+    if (fs.existsSync(widgetConfigFile)) {
+      const raw = fs.readFileSync(widgetConfigFile, 'utf8').replace(/^\uFEFF/, '');
+      const parsed = JSON.parse(raw);
+      return {
+        enabled: parsed.enabled !== undefined ? !!parsed.enabled : true,
+        edge: ['top', 'right', 'left'].includes(parsed.edge) ? parsed.edge : 'top',
+        offsetRatio: typeof parsed.offsetRatio === 'number' ? Math.max(0.08, Math.min(0.92, parsed.offsetRatio)) : 0.68
+      };
+    }
+  } catch (err) {
+    debugLog('Error reading widget config:', err);
+  }
+  return { ...DEFAULT_WIDGET_CONFIG };
+}
+
+function writeWidgetConfig(cfg) {
+  try {
+    const clean = {
+      enabled: cfg.enabled !== undefined ? !!cfg.enabled : true,
+      edge: ['top', 'right', 'left'].includes(cfg.edge) ? cfg.edge : 'top',
+      offsetRatio: typeof cfg.offsetRatio === 'number' ? Math.max(0.08, Math.min(0.92, cfg.offsetRatio)) : 0.68
+    };
+    fs.writeFileSync(widgetConfigFile, JSON.stringify(clean, null, 2), 'utf8');
+    return clean;
+  } catch (err) {
+    debugLog('Error writing widget config:', err);
+    return cfg;
+  }
+}
+
+// Persistent Windows Native MouseWheel / Scroll Simulator (C# P/Invoke via single warm PowerShell worker)
+let scrollHelperProc = null;
+let scrollHelperReady = false;
+let scrollHelperQueue = [];
+
+function ensureWinScrollHelper() {
+  if (process.platform !== 'win32') return Promise.resolve(false);
+  if (scrollHelperProc && scrollHelperReady) return Promise.resolve(true);
+
+  return new Promise((resolve) => {
+    if (scrollHelperProc) {
+      const check = setInterval(() => {
+        if (scrollHelperReady) {
+          clearInterval(check);
+          resolve(true);
+        }
+      }, 30);
+      setTimeout(() => {
+        clearInterval(check);
+        resolve(scrollHelperReady);
+      }, 2500);
+      return;
+    }
+
+    const psScript = `
+$code = @"
+using System;
+using System.Threading;
+using System.Runtime.InteropServices;
+public class WinScroll {
+  [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
+  [DllImport("user32.dll")] public static extern bool SetCursorPos(int X, int Y);
+  [DllImport("user32.dll")] public static extern void mouse_event(uint dwFlags, int dx, int dy, int dwData, UIntPtr dwExtraInfo);
+  [DllImport("user32.dll")] public static extern void keybd_event(byte bVk, byte bScan, uint dwFlags, UIntPtr dwExtraInfo);
+  [DllImport("user32.dll")] public static extern IntPtr WindowFromPoint(POINT Point);
+  [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hWnd);
+  [StructLayout(LayoutKind.Sequential)] public struct POINT { public int X; public int Y; }
+
+  public const uint MOUSEEVENTF_WHEEL = 0x0800;
+  public const uint MOUSEEVENTF_HWHEEL = 0x01000;
+  public const uint KEYEVENTF_KEYUP = 0x0002;
+  public const byte VK_SHIFT = 0x10;
+  public const byte VK_NEXT = 0x22;
+  public const byte VK_RIGHT = 0x27;
+  public const byte VK_DOWN = 0x28;
+
+  private static Timer autoTimer = null;
+  private static int activeMode = 0; // 0=off, 1=V_wheel, 2=V_key, 3=H_wheel, 4=H_shiftwheel, 5=H_key
+  private static int tickDelta = -40;
+
+  public static void FocusAt(int x, int y) {
+    SetCursorPos(x, y);
+    POINT pt = new POINT { X = x, Y = y };
+    IntPtr hWnd = WindowFromPoint(pt);
+    if (hWnd != IntPtr.Zero) SetForegroundWindow(hWnd);
+  }
+
+  private static void OnSmoothTick(object state) {
+    int m = activeMode;
+    if (m == 0) return;
+    try {
+      if (m == 1) {
+        mouse_event(MOUSEEVENTF_WHEEL, 0, 0, tickDelta, UIntPtr.Zero);
+      } else if (m == 2) {
+        keybd_event(VK_DOWN, 0, 0, UIntPtr.Zero);
+        keybd_event(VK_DOWN, 0, KEYEVENTF_KEYUP, UIntPtr.Zero);
+      } else if (m == 3) {
+        mouse_event(MOUSEEVENTF_HWHEEL, 0, 0, Math.Abs(tickDelta), UIntPtr.Zero);
+      } else if (m == 4) {
+        keybd_event(VK_SHIFT, 0, 0, UIntPtr.Zero);
+        mouse_event(MOUSEEVENTF_WHEEL, 0, 0, -Math.Abs(tickDelta), UIntPtr.Zero);
+        keybd_event(VK_SHIFT, 0, KEYEVENTF_KEYUP, UIntPtr.Zero);
+      } else if (m == 5) {
+        keybd_event(VK_RIGHT, 0, 0, UIntPtr.Zero);
+        keybd_event(VK_RIGHT, 0, KEYEVENTF_KEYUP, UIntPtr.Zero);
+      }
+    } catch {}
+  }
+
+  public static void StartContinuous(int mode, int x, int y, int delta, int intervalMs, bool refocus) {
+    StopContinuous();
+    if (refocus) {
+      FocusAt(x, y);
+    }
+    tickDelta = delta;
+    activeMode = mode;
+    autoTimer = new Timer(OnSmoothTick, null, 35, intervalMs);
+  }
+
+  public static void StopContinuous() {
+    activeMode = 0;
+    if (autoTimer != null) {
+      autoTimer.Dispose();
+      autoTimer = null;
+    }
+  }
+
+  public static void ScrollV(int x, int y, int delta) {
+    SetCursorPos(x, y);
+    mouse_event(MOUSEEVENTF_WHEEL, 0, 0, delta, UIntPtr.Zero);
+  }
+
+  public static void ScrollH(int x, int y, int delta) {
+    SetCursorPos(x, y);
+    mouse_event(MOUSEEVENTF_HWHEEL, 0, 0, delta, UIntPtr.Zero);
+  }
+
+  public static void ShiftWheel(int x, int y, int delta) {
+    SetCursorPos(x, y);
+    keybd_event(VK_SHIFT, 0, 0, UIntPtr.Zero);
+    mouse_event(MOUSEEVENTF_WHEEL, 0, 0, delta, UIntPtr.Zero);
+    keybd_event(VK_SHIFT, 0, KEYEVENTF_KEYUP, UIntPtr.Zero);
+  }
+
+  public static void TapKey(byte vk, int count) {
+    for (int i = 0; i < count; i++) {
+      keybd_event(vk, 0, 0, UIntPtr.Zero);
+      keybd_event(vk, 0, KEYEVENTF_KEYUP, UIntPtr.Zero);
+    }
+  }
+}
+"@
+Add-Type -TypeDefinition $code -ErrorAction SilentlyContinue
+[WinScroll]::SetProcessDPIAware() | Out-Null
+Write-Output "READY"
+[Console]::Out.Flush()
+while (($line = [Console]::In.ReadLine()) -ne $null) {
+  $parts = $line.Split(' ')
+  $cmd = $parts[0]
+  try {
+    if ($cmd -eq 'FOCUS') {
+      [WinScroll]::FocusAt([int]$parts[1], [int]$parts[2])
+    } elseif ($cmd -eq 'START_AUTO') {
+      [WinScroll]::StartContinuous([int]$parts[1], [int]$parts[2], [int]$parts[3], [int]$parts[4], [int]$parts[5], ([int]$parts[6] -eq 1))
+    } elseif ($cmd -eq 'STOP_AUTO') {
+      [WinScroll]::StopContinuous()
+    } elseif ($cmd -eq 'SCROLL_V') {
+      [WinScroll]::ScrollV([int]$parts[1], [int]$parts[2], [int]$parts[3])
+    } elseif ($cmd -eq 'SCROLL_H') {
+      [WinScroll]::ScrollH([int]$parts[1], [int]$parts[2], [int]$parts[3])
+    } elseif ($cmd -eq 'SHIFT_WHEEL') {
+      [WinScroll]::ShiftWheel([int]$parts[1], [int]$parts[2], [int]$parts[3])
+    } elseif ($cmd -eq 'KEY_RIGHT') {
+      [WinScroll]::TapKey([WinScroll]::VK_RIGHT, [int]$parts[1])
+    } elseif ($cmd -eq 'KEY_DOWN') {
+      [WinScroll]::TapKey([WinScroll]::VK_DOWN, [int]$parts[1])
+    } elseif ($cmd -eq 'QUIT') {
+      [WinScroll]::StopContinuous()
+      break
+    }
+  } catch {}
+  Write-Output "OK"
+  [Console]::Out.Flush()
+}
+`;
+
+    try {
+      scrollHelperProc = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', psScript], {
+        windowsHide: true,
+        stdio: ['pipe', 'pipe', 'ignore']
+      });
+
+      let buf = '';
+      scrollHelperProc.stdout.on('data', (chunk) => {
+        buf += chunk.toString();
+        const lines = buf.split(/\r?\n/);
+        buf = lines.pop();
+        for (const l of lines) {
+          if (l.trim() === 'READY') {
+            scrollHelperReady = true;
+            resolve(true);
+          } else if (l.trim() === 'OK') {
+            const cb = scrollHelperQueue.shift();
+            if (cb) cb(true);
+          }
+        }
+      });
+
+      scrollHelperProc.on('exit', () => {
+        scrollHelperProc = null;
+        scrollHelperReady = false;
+        while (scrollHelperQueue.length > 0) {
+          const cb = scrollHelperQueue.shift();
+          if (cb) cb(false);
+        }
+      });
+
+      setTimeout(() => resolve(scrollHelperReady), 2500);
+    } catch (err) {
+      debugLog('Failed to spawn WinScroll helper:', err);
+      resolve(false);
+    }
+  });
+}
+
+async function execWinScrollCommand(cmdLine) {
+  const ok = await ensureWinScrollHelper();
+  if (!ok || !scrollHelperProc || !scrollHelperProc.stdin.writable) return false;
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => resolve(false), 600);
+    scrollHelperQueue.push((res) => {
+      clearTimeout(timer);
+      resolve(res);
+    });
+    try {
+      scrollHelperProc.stdin.write(cmdLine + '\n');
+    } catch (e) {
+      clearTimeout(timer);
+      resolve(false);
+    }
+  });
+}
+
+function stopWinScrollHelper() {
+  if (scrollHelperProc) {
+    try {
+      scrollHelperProc.stdin.write('QUIT\n');
+      scrollHelperProc.kill();
+    } catch (_) { }
+    scrollHelperProc = null;
+    scrollHelperReady = false;
+  }
+}
+
+// Persistent captures library directory in AppData
+const capturesDir = path.join(app.getPath('userData'), 'captures');
+const metadataFile = path.join(capturesDir, 'metadata.json');
+
+function ensureCapturesDir() {
+  if (!fs.existsSync(capturesDir)) {
+    fs.mkdirSync(capturesDir, { recursive: true });
+  }
+  if (!fs.existsSync(metadataFile)) {
+    fs.writeFileSync(metadataFile, '[]', 'utf8');
+  }
+}
+
+function readCapturesMetadata() {
+  try {
+    ensureCapturesDir();
+    const data = fs.readFileSync(metadataFile, 'utf8').replace(/^\uFEFF/, '');
+    return JSON.parse(data);
+  } catch (err) {
+    debugLog('Error reading metadata:', err);
+    return [];
+  }
+}
+
+function writeCapturesMetadata(list) {
+  try {
+    ensureCapturesDir();
+    fs.writeFileSync(metadataFile, JSON.stringify(list, null, 2), 'utf8');
+  } catch (err) {
+    debugLog('Error writing metadata:', err);
+  }
+}
+
+// Configurable Hotkeys Storage
+const shortcutsConfigFile = path.join(app.getPath('userData'), 'shortcuts_config.json');
+const DEFAULT_SHORTCUTS = {
+  capture: 'CommandOrControl+Q',
+  captureScreen: 'CommandOrControl+Q',
+  toggleWindow: 'CommandOrControl+Shift+S',
+  openCombiner: 'CommandOrControl+Shift+M'
+};
+
+function readShortcutsConfig() {
+  try {
+    if (fs.existsSync(shortcutsConfigFile)) {
+      const data = fs.readFileSync(shortcutsConfigFile, 'utf8').replace(/^\uFEFF/, '');
+      const parsed = JSON.parse(data);
+      const cap = parsed.capture || parsed.captureScreen || DEFAULT_SHORTCUTS.capture;
+      const tog = parsed.toggleWindow || DEFAULT_SHORTCUTS.toggleWindow;
+      const comb = parsed.openCombiner || DEFAULT_SHORTCUTS.openCombiner;
+      return {
+        capture: cap,
+        captureScreen: cap,
+        toggleWindow: tog,
+        openCombiner: comb
+      };
+    }
+  } catch (err) {
+    debugLog('Error reading shortcuts config:', err);
+  }
+  return { ...DEFAULT_SHORTCUTS };
+}
+
+function writeShortcutsConfig(cfg) {
+  try {
+    const cap = cfg.capture || cfg.captureScreen || DEFAULT_SHORTCUTS.capture;
+    const clean = {
+      capture: cap,
+      captureScreen: cap,
+      toggleWindow: cfg.toggleWindow || DEFAULT_SHORTCUTS.toggleWindow,
+      openCombiner: cfg.openCombiner || DEFAULT_SHORTCUTS.openCombiner
+    };
+    fs.writeFileSync(shortcutsConfigFile, JSON.stringify(clean, null, 2), 'utf8');
+  } catch (err) {
+    debugLog('Error writing shortcuts config:', err);
+  }
+}
+
+// Single instance lock to prevent duplicate apps
+const gotTheLock = app.requestSingleInstanceLock();
+debugLog('requestSingleInstanceLock result:', gotTheLock, 'process.argv:', process.argv);
+if (!gotTheLock) {
+  debugLog('Did not get single instance lock, quitting this duplicate instance');
+  app.quit();
+  process.exit(0);
+} else {
+  app.on('second-instance', (event, argv) => {
+    debugLog('second-instance event received with argv:', argv);
+    if (mainWindow) {
+      if (mainWindow.isMinimized()) mainWindow.restore();
+      mainWindow.show();
+      mainWindow.setAlwaysOnTop(true);
+      mainWindow.focus();
+      mainWindow.setAlwaysOnTop(false);
+    } else {
+      createWindow(false);
+    }
+  });
+}
+
+function createWindow(initiallyHidden = false) {
+  debugLog('createWindow called, initiallyHidden:', initiallyHidden);
+  if (mainWindow) {
+    if (mainWindow.isMinimized()) mainWindow.restore();
+    mainWindow.show();
+    mainWindow.focus();
+    return;
+  }
+
+  mainWindow = new BrowserWindow({
+    width: 1280,
+    height: 820,
+    minWidth: 1000,
+    minHeight: 650,
+    title: 'SnapFlow - Screen Capture & Annotator',
+    icon: path.join(__dirname, 'assets', 'icon.png'),
+    backgroundColor: '#FFFFFF',
+    frame: false, // Sleek frameless design
+    titleBarStyle: 'hidden',
+    show: !initiallyHidden,
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: false
+    }
+  });
+
+  mainWindow.loadFile(path.join(__dirname, 'src', 'index.html'));
+
+  mainWindow.once('ready-to-show', () => {
+    debugLog('mainWindow ready-to-show event fired');
+    if (!initiallyHidden) {
+      mainWindow.show();
+      mainWindow.focus();
+    }
+  });
+
+  mainWindow.webContents.on('did-finish-load', () => {
+    debugLog('mainWindow finished loading HTML');
+    if (!initiallyHidden) {
+      mainWindow.show();
+      mainWindow.focus();
+    }
+  });
+
+  mainWindow.webContents.on('did-fail-load', (e, code, desc) => {
+    debugLog('mainWindow did-fail-load:', code, desc);
+  });
+
+  mainWindow.webContents.on('render-process-gone', (event, details) => {
+    debugLog('mainWindow render-process-gone:', details);
+  });
+
+  mainWindow.on('close', (event) => {
+    debugLog('mainWindow close event, isQuitting:', isQuitting);
+    if (!isQuitting) {
+      event.preventDefault();
+      mainWindow.hide();
+    }
+  });
+
+  mainWindow.on('closed', () => {
+    debugLog('mainWindow closed');
+    mainWindow = null;
+  });
+}
+
+function formatAcceleratorForMenu(accelerator) {
+  if (!accelerator) return '';
+  return accelerator
+    .replace(/CommandOrControl|Control/g, 'Ctrl')
+    .replace(/\+/g, '+');
+}
+
+// Create / Manage Snagit OneClick Floating Edge Widget ("ติ่งลัดขอบจอ")
+const WIDGET_WIN_W = 380;
+const WIDGET_WIN_H = 560;
+
+function computeWidgetWindowBounds(cfg) {
+  const primaryDisplay = screen.getPrimaryDisplay();
+  const b = primaryDisplay.bounds;
+  const work = primaryDisplay.workArea;
+  const ratio = typeof cfg.offsetRatio === 'number' ? cfg.offsetRatio : 0.68;
+
+  if (cfg.edge === 'right') {
+    const x = b.x + b.width - WIDGET_WIN_W;
+    const y = Math.round(work.y + Math.max(20, Math.min(work.height - WIDGET_WIN_H - 20, (work.height - WIDGET_WIN_H) * ratio)));
+    return { x, y, width: WIDGET_WIN_W, height: WIDGET_WIN_H };
+  }
+  if (cfg.edge === 'left') {
+    const x = b.x;
+    const y = Math.round(work.y + Math.max(20, Math.min(work.height - WIDGET_WIN_H - 20, (work.height - WIDGET_WIN_H) * ratio)));
+    return { x, y, width: WIDGET_WIN_W, height: WIDGET_WIN_H };
+  }
+  // Default: 'top'
+  const x = Math.round(b.x + Math.max(20, Math.min(b.width - WIDGET_WIN_W - 20, (b.width - WIDGET_WIN_W) * ratio)));
+  const y = b.y;
+  return { x, y, width: WIDGET_WIN_W, height: WIDGET_WIN_H };
+}
+
+function createWidgetWindow() {
+  const cfg = readWidgetConfig();
+  if (!cfg.enabled) {
+    if (widgetWindow) {
+      widgetWindow.destroy();
+      widgetWindow = null;
+    }
+    return;
+  }
+
+  if (widgetWindow && !widgetWindow.isDestroyed()) {
+    const wb = computeWidgetWindowBounds(cfg);
+    widgetWindow.setBounds(wb);
+    widgetWindow.showInactive();
+    return;
+  }
+
+  const wb = computeWidgetWindowBounds(cfg);
+  widgetWindow = new BrowserWindow({
+    x: wb.x,
+    y: wb.y,
+    width: wb.width,
+    height: wb.height,
+    frame: false,
+    transparent: true,
+    alwaysOnTop: true,
+    skipTaskbar: true,
+    resizable: false,
+    movable: false,
+    hasShadow: false,
+    focusable: false,
+    show: false,
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false
+    }
+  });
+
+  try {
+    widgetWindow.setContentProtection(true);
+    widgetWindow.setAlwaysOnTop(true, 'pop-up-menu');
+    widgetWindow.setIgnoreMouseEvents(true, { forward: true });
+  } catch (e) {
+    debugLog('Widget window setup warning:', e);
+  }
+
+  widgetWindow.loadFile(path.join(__dirname, 'src', 'widget.html'));
+
+  widgetWindow.once('ready-to-show', () => {
+    if (widgetWindow && !widgetWindow.isDestroyed() && readWidgetConfig().enabled && !snipperWindow) {
+      widgetWindow.showInactive();
+      widgetWindow.webContents.send('widget-edge-changed', readWidgetConfig());
+    }
+  });
+
+  widgetWindow.on('closed', () => {
+    widgetWindow = null;
+  });
+}
+
+function setWidgetEnabledState(enabled) {
+  const cfg = readWidgetConfig();
+  cfg.enabled = !!enabled;
+  writeWidgetConfig(cfg);
+
+  if (cfg.enabled) {
+    createWidgetWindow();
+  } else if (widgetWindow && !widgetWindow.isDestroyed()) {
+    widgetWindow.destroy();
+    widgetWindow = null;
+  }
+
+  updateTrayMenu();
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send('widget-status-changed', cfg.enabled);
+  }
+  return cfg;
+}
+
+// System Tray
+function updateTrayMenu() {
+  if (!tray) return;
+  const isAutoStart = app.getLoginItemSettings().openAtLogin;
+  const widgetCfg = readWidgetConfig();
+  const config = readShortcutsConfig();
+  const cap = formatAcceleratorForMenu(config.capture || config.captureScreen || 'CommandOrControl+Q');
+  const tog = formatAcceleratorForMenu(config.toggleWindow || 'CommandOrControl+Shift+S');
+  const comb = formatAcceleratorForMenu(config.openCombiner || 'CommandOrControl+Shift+M');
+
+  const contextMenu = Menu.buildFromTemplate([
+    {
+      label: `📷 แคปหน้าจอ All-in-One (${cap})`,
+      click: () => startDesktopSnipFlow('all-in-one')
+    },
+    {
+      label: '↔️ แคปเลื่อนเมาส์ & Merge อัตโนมัติ (Panoramic)',
+      click: () => startDesktopSnipFlow('panoramic')
+    },
+    {
+      label: '⬇️ แคปเลื่อนลงอัตโนมัติ (Scroll Down)',
+      click: () => startDesktopSnipFlow('scroll-down')
+    },
+    {
+      label: '➡️ แคปเลื่อนขวาอัตโนมัติ (Scroll Right)',
+      click: () => startDesktopSnipFlow('scroll-right')
+    },
+    { type: 'separator' },
+    {
+      label: `🖼️ เปิด SnapFlow Editor (${tog})`,
+      click: () => {
+        toggleMainWindow();
+      }
+    },
+    {
+      label: `🧩 รวมภาพหลายรูป (${comb})`,
+      click: () => {
+        if (!mainWindow) {
+          createWindow();
+        } else {
+          mainWindow.show();
+          mainWindow.focus();
+        }
+        if (mainWindow && mainWindow.webContents) {
+          mainWindow.webContents.send('open-combiner');
+        }
+      }
+    },
+    { type: 'separator' },
+    {
+      label: '📌 แสดงติ่งลัดขอบจอ (SnapFlow OneClick Widget)',
+      type: 'checkbox',
+      checked: widgetCfg.enabled,
+      click: (item) => {
+        setWidgetEnabledState(item.checked);
+      }
+    },
+    {
+      label: '🚀 รันอัตโนมัติเมื่อเปิดเครื่อง (Start with Windows)',
+      type: 'checkbox',
+      checked: isAutoStart,
+      click: (item) => {
+        app.setLoginItemSettings({
+          openAtLogin: item.checked,
+          openAsHidden: true,
+          path: process.execPath,
+          args: ['--hidden']
+        });
+        updateTrayMenu();
+        if (mainWindow) {
+          mainWindow.webContents.send('autostart-changed', item.checked);
+        }
+      }
+    },
+    { type: 'separator' },
+    {
+      label: '❌ ออกจากโปรแกรม (Quit)',
+      click: () => {
+        isQuitting = true;
+        app.quit();
+      }
+    }
+  ]);
+
+  tray.setContextMenu(contextMenu);
+  tray.setToolTip(`SnapFlow (${cap}: แคปภาพ | ${tog}: เปิดโปรแกรม)`);
+}
+
+// System Tray
+function createTray() {
+  try {
+    const iconPath = path.join(__dirname, 'assets', 'icon.png');
+    const trayIcon = nativeImage.createFromPath(iconPath).resize({ width: 16, height: 16 });
+    tray = new Tray(trayIcon);
+    tray.setToolTip('SnapFlow (Ctrl+Q: แคปภาพ | Ctrl+Shift+S: เปิดโปรแกรม)');
+
+    updateTrayMenu();
+
+    tray.on('double-click', () => {
+      if (mainWindow) {
+        if (!mainWindow.isVisible()) mainWindow.show();
+        mainWindow.focus();
+      } else {
+        createWindow();
+      }
+    });
+  } catch (err) {
+    console.error('Tray creation error:', err);
+  }
+}
+
+// Global Shortcuts (Ctrl+Q to snip, Ctrl+Shift+S / Ctrl+Alt+S to open/toggle editor)
+function toggleMainWindow() {
+  if (!mainWindow) {
+    createWindow();
+  } else {
+    if (mainWindow.isVisible()) {
+      if (mainWindow.isFocused()) {
+        mainWindow.hide();
+      } else {
+        mainWindow.show();
+        mainWindow.focus();
+      }
+    } else {
+      mainWindow.show();
+      mainWindow.focus();
+    }
+  }
+}
+
+function registerGlobalShortcuts() {
+  const result = { capture: false, toggle: false, combiner: false };
+  try {
+    globalShortcut.unregisterAll();
+    const config = readShortcutsConfig();
+    const captureKey = config.capture || config.captureScreen || DEFAULT_SHORTCUTS.capture;
+    const toggleKey = config.toggleWindow || DEFAULT_SHORTCUTS.toggleWindow;
+    const combinerKey = config.openCombiner || DEFAULT_SHORTCUTS.openCombiner;
+
+    // 1. Capture screen shortcut
+    if (captureKey) {
+      try {
+        result.capture = globalShortcut.register(captureKey, () => {
+          startDesktopSnipFlow();
+        });
+        if (!result.capture) {
+          console.warn('globalShortcut.register failed for capture shortcut:', captureKey);
+        } else {
+          debugLog('Registered global capture shortcut:', captureKey);
+        }
+      } catch (e) {
+        console.warn('Could not register captureScreen shortcut:', captureKey, e);
+      }
+    }
+
+    // Always register PrintScreen as a convenient fallback
+    if (captureKey !== 'PrintScreen') {
+      try {
+        globalShortcut.register('PrintScreen', () => {
+          startDesktopSnipFlow();
+        });
+      } catch (e) { }
+    }
+
+    // 2. Open / Toggle Snagit Studio editor window
+    if (toggleKey) {
+      try {
+        result.toggle = globalShortcut.register(toggleKey, () => {
+          toggleMainWindow();
+        });
+        if (!result.toggle) {
+          console.warn('globalShortcut.register failed for toggleWindow shortcut:', toggleKey);
+        } else {
+          debugLog('Registered global toggleWindow shortcut:', toggleKey);
+        }
+      } catch (e) {
+        console.warn('Could not register toggleWindow shortcut:', toggleKey, e);
+      }
+    }
+
+    // 3. Open Combiner window shortcut
+    if (combinerKey) {
+      try {
+        result.combiner = globalShortcut.register(combinerKey, () => {
+          if (!mainWindow) {
+            createWindow();
+          } else {
+            mainWindow.show();
+            mainWindow.focus();
+            mainWindow.webContents.send('open-combiner');
+          }
+        });
+        if (!result.combiner) {
+          console.warn('globalShortcut.register failed for openCombiner shortcut:', combinerKey);
+        } else {
+          debugLog('Registered global openCombiner shortcut:', combinerKey);
+        }
+      } catch (e) {
+        console.warn('Could not register openCombiner shortcut:', combinerKey, e);
+      }
+    }
+  } catch (err) {
+    console.error('Failed to register global shortcuts:', err);
+  }
+  return result;
+}
+
+// True Fullscreen Desktop Snip, Auto-Scroll & Panoramic Capture Flow
+function restoreOverlayStateAfterSnip() {
+  if (scrollHelperProc && scrollHelperReady) {
+    execWinScrollCommand('STOP_AUTO').catch(() => {});
+  }
+  if (isLiveScrollActive) {
+    isLiveScrollActive = false;
+    registerGlobalShortcuts();
+  }
+  if (readWidgetConfig().enabled) {
+    if (widgetWindow && !widgetWindow.isDestroyed()) {
+      try {
+        widgetWindow.setIgnoreMouseEvents(true, { forward: true });
+        widgetWindow.showInactive();
+      } catch (_) { }
+    } else {
+      createWidgetWindow();
+    }
+  }
+}
+
+async function captureQuickFullscreenDirect() {
+  try {
+    if (widgetWindow && !widgetWindow.isDestroyed() && widgetWindow.isVisible()) {
+      widgetWindow.hide();
+    }
+    if (mainWindow && mainWindow.isVisible()) {
+      mainWindow.hide();
+    }
+    await new Promise((r) => setTimeout(r, 220));
+
+    const primaryDisplay = screen.getPrimaryDisplay();
+    const scale = primaryDisplay.scaleFactor || 1;
+    const { width, height } = primaryDisplay.bounds;
+
+    const sources = await desktopCapturer.getSources({
+      types: ['screen'],
+      thumbnailSize: {
+        width: Math.round(width * scale),
+        height: Math.round(height * scale)
+      }
+    });
+
+    restoreOverlayStateAfterSnip();
+
+    if (sources.length > 0 && !sources[0].thumbnail.isEmpty()) {
+      const dataUrl = sources[0].thumbnail.toDataURL();
+      await writeImageToClipboard(dataUrl);
+      if (!mainWindow) {
+        createWindow(false);
+      } else {
+        mainWindow.show();
+        mainWindow.focus();
+      }
+      setTimeout(() => {
+        if (mainWindow && !mainWindow.isDestroyed()) {
+          mainWindow.webContents.send('snip-completed', dataUrl);
+        }
+      }, 150);
+    }
+  } catch (err) {
+    restoreOverlayStateAfterSnip();
+    debugLog('Quick fullscreen direct error:', err);
+  }
+}
+
+async function startDesktopSnipFlow(initialMode = 'all-in-one') {
+  try {
+    wasMainVisibleBeforeSnip = !!(mainWindow && mainWindow.isVisible());
+    if (widgetWindow && !widgetWindow.isDestroyed() && widgetWindow.isVisible()) {
+      widgetWindow.hide();
+    }
+    if (mainWindow && mainWindow.isVisible()) {
+      mainWindow.hide();
+    }
+    await new Promise((r) => setTimeout(r, 220));
+
+    // Pre-warm WinScroll helper in background so clicking yellow scroll arrows is instant
+    ensureWinScrollHelper().catch(() => { });
+
+    const primaryDisplay = screen.getPrimaryDisplay();
+    const scale = primaryDisplay.scaleFactor || 1;
+    const { width, height } = primaryDisplay.bounds;
+
+    const sources = await desktopCapturer.getSources({
+      types: ['screen'],
+      thumbnailSize: {
+        width: Math.round(width * scale),
+        height: Math.round(height * scale)
+      }
+    });
+
+    if (sources.length === 0 || sources[0].thumbnail.isEmpty()) {
+      console.warn('desktopCapturer returned no sources or empty thumbnail');
+      restoreOverlayStateAfterSnip();
+      if (mainWindow && wasMainVisibleBeforeSnip) {
+        mainWindow.show();
+        mainWindow.focus();
+      }
+      return;
+    }
+
+    currentSnipData = {
+      image: sources[0].thumbnail.toDataURL(),
+      sourceId: sources[0].id,
+      bounds: primaryDisplay.bounds,
+      scale: scale,
+      initialMode: initialMode || 'all-in-one'
+    };
+
+    if (snipperWindow) {
+      snipperWindow.destroy();
+      snipperWindow = null;
+    }
+
+    snipperWindow = new BrowserWindow({
+      x: primaryDisplay.bounds.x,
+      y: primaryDisplay.bounds.y,
+      width: primaryDisplay.bounds.width,
+      height: primaryDisplay.bounds.height,
+      frame: false,
+      transparent: true,
+      alwaysOnTop: true,
+      fullscreen: true,
+      skipTaskbar: true,
+      resizable: false,
+      movable: false,
+      hasShadow: false,
+      webPreferences: {
+        preload: path.join(__dirname, 'preload.js'),
+        contextIsolation: true,
+        nodeIntegration: false
+      }
+    });
+
+    snipperWindow.loadFile(path.join(__dirname, 'src', 'snipper.html'));
+
+    snipperWindow.on('closed', () => {
+      snipperWindow = null;
+      restoreOverlayStateAfterSnip();
+    });
+  } catch (err) {
+    console.error('Error starting desktop snip flow:', err);
+    restoreOverlayStateAfterSnip();
+    if (mainWindow && wasMainVisibleBeforeSnip) mainWindow.show();
+  }
+}
+
+debugLog('Synchronous code reached before app.whenReady. app.isReady():', app.isReady());
+
+async function onAppReady() {
+  debugLog('onAppReady entered, isHiddenLaunch:', isHiddenLaunch);
+  clearInterval(keepAliveTimer);
+  try {
+    ensureCapturesDir();
+    createTray();
+    registerGlobalShortcuts();
+    createWindow(isHiddenLaunch);
+    createWidgetWindow();
+  } catch (err) {
+    debugLog('Error during onAppReady initialization:', err.stack || err);
+  }
+
+  app.on('activate', () => {
+    debugLog('app activate event');
+    if (BrowserWindow.getAllWindows().length === 0) {
+      createWindow();
+    }
+  });
+}
+
+if (app.isReady()) {
+  debugLog('app was already ready!');
+  onAppReady();
+} else {
+  debugLog('waiting for app.whenReady()...');
+  app.whenReady().then(() => {
+    debugLog('app.whenReady() resolved!');
+    onAppReady();
+  }).catch(err => {
+    debugLog('app.whenReady rejected:', err);
+  });
+}
+
+// IPC: Windows Autostart Management
+ipcMain.handle('get-autostart-status', () => {
+  return app.getLoginItemSettings().openAtLogin;
+});
+
+ipcMain.handle('set-autostart', (event, enable) => {
+  app.setLoginItemSettings({
+    openAtLogin: enable,
+    openAsHidden: true,
+    path: process.execPath,
+    args: ['--hidden']
+  });
+  updateTrayMenu();
+  return app.getLoginItemSettings().openAtLogin;
+});
+
+app.on('will-quit', () => {
+  globalShortcut.unregisterAll();
+  stopWinScrollHelper();
+});
+
+app.on('before-quit', () => {
+  isQuitting = true;
+});
+
+app.on('window-all-closed', () => {
+  if (process.platform !== 'darwin' && isQuitting) {
+    app.quit();
+  }
+});
+
+// IPC: Window controls
+ipcMain.handle('window-minimize', () => {
+  if (mainWindow) mainWindow.minimize();
+});
+
+ipcMain.handle('window-maximize', () => {
+  if (mainWindow) {
+    if (mainWindow.isMaximized()) {
+      mainWindow.unmaximize();
+    } else {
+      mainWindow.maximize();
+    }
+  }
+});
+
+ipcMain.handle('window-close', () => {
+  if (mainWindow) mainWindow.hide();
+});
+
+ipcMain.handle('app-quit', () => {
+  isQuitting = true;
+  app.quit();
+});
+
+ipcMain.handle('hide-window', async () => {
+  if (mainWindow) {
+    mainWindow.hide();
+    await new Promise((r) => setTimeout(r, 200));
+  }
+});
+
+ipcMain.handle('show-window', () => {
+  if (!mainWindow) {
+    createWindow();
+  } else {
+    mainWindow.show();
+    mainWindow.focus();
+  }
+});
+
+// IPC: Desktop Snip, Auto-Scroll & Panoramic Flow
+ipcMain.handle('start-desktop-snip', async (event, mode = 'all-in-one') => {
+  await startDesktopSnipFlow(mode);
+  return { success: true };
+});
+
+ipcMain.handle('get-snip-data', () => {
+  return currentSnipData;
+});
+
+ipcMain.handle('enter-live-scroll-mode', async (event, { centerX, centerY, mode }) => {
+  try {
+    isLiveScrollActive = true;
+    if (snipperWindow && !snipperWindow.isDestroyed()) {
+      // Exclude overlay border & live HUD from captured desktop frames (Windows DWM WDA_EXCLUDEFROMCAPTURE)
+      snipperWindow.setContentProtection(true);
+      snipperWindow.setAlwaysOnTop(true, 'screen-saver');
+      // Pass mouse wheel, clicks & drags directly through to target app underneath!
+      snipperWindow.setIgnoreMouseEvents(true, { forward: true });
+      snipperWindow.blur();
+    }
+
+    // Focus target window under selection center so mouse wheel / scroll targets it
+    if (typeof centerX === 'number' && typeof centerY === 'number') {
+      await execWinScrollCommand(`FOCUS ${Math.round(centerX)} ${Math.round(centerY)}`);
+    }
+
+    // Register temporary Escape & Enter global hotkeys while snipperWindow is click-through
+    try {
+      globalShortcut.register('Escape', () => {
+        if (snipperWindow && !snipperWindow.isDestroyed()) {
+          snipperWindow.webContents.send('live-scroll-command', 'cancel');
+        }
+      });
+      globalShortcut.register('Return', () => {
+        if (snipperWindow && !snipperWindow.isDestroyed()) {
+          snipperWindow.webContents.send('live-scroll-command', 'finish');
+        }
+      });
+    } catch (_) { }
+
+    return { success: true };
+  } catch (err) {
+    debugLog('enter-live-scroll-mode error:', err);
+    return { success: false, error: err.message };
+  }
+});
+
+ipcMain.handle('set-snipper-mouse-ignore', (event, ignore) => {
+  if (snipperWindow && !snipperWindow.isDestroyed()) {
+    try {
+      if (ignore) {
+        snipperWindow.setIgnoreMouseEvents(true, { forward: true });
+      } else {
+        snipperWindow.setIgnoreMouseEvents(false);
+      }
+    } catch (_) { }
+  }
+  return { success: true };
+});
+
+ipcMain.handle('start-continuous-scroll', async (event, { x, y, direction, strategy = 0, refocus = true }) => {
+  const px = Math.round(x);
+  const py = Math.round(y);
+  const rf = refocus ? 1 : 0;
+  if (direction === 'vertical') {
+    if (strategy === 0) {
+      // Smooth continuous precision sub-notch wheel (-38 every 28ms => silky ~450px/sec glide!)
+      await execWinScrollCommand(`START_AUTO 1 ${px} ${py} -38 28 ${rf}`);
+    } else {
+      await execWinScrollCommand(`START_AUTO 2 ${px} ${py} -38 65 0`);
+    }
+  } else if (direction === 'horizontal') {
+    if (strategy === 0) {
+      await execWinScrollCommand(`START_AUTO 3 ${px} ${py} 38 28 ${rf}`);
+    } else if (strategy === 1) {
+      await execWinScrollCommand(`START_AUTO 4 ${px} ${py} 38 28 0`);
+    } else {
+      await execWinScrollCommand(`START_AUTO 5 ${px} ${py} 38 65 0`);
+    }
+  }
+  return { success: true };
+});
+
+ipcMain.handle('stop-continuous-scroll', async () => {
+  await execWinScrollCommand('STOP_AUTO');
+  return { success: true };
+});
+
+ipcMain.handle('send-scroll-step', async (event, { x, y, direction, strategy = 0 }) => {
+  const px = Math.round(x);
+  const py = Math.round(y);
+  if (direction === 'vertical') {
+    if (strategy === 0) {
+      // Smooth multi-notch wheel down (~420 wheel units = ~3.5 notches)
+      await execWinScrollCommand(`SCROLL_V ${px} ${py} -420`);
+    } else {
+      await execWinScrollCommand(`KEY_DOWN 6`);
+    }
+  } else if (direction === 'horizontal') {
+    if (strategy === 0) {
+      // Native horizontal wheel right (+420)
+      await execWinScrollCommand(`SCROLL_H ${px} ${py} 420`);
+    } else if (strategy === 1) {
+      // Shift + Vertical Wheel fallback (supported by Chrome, Excel, Notion, Figma, VS Code)
+      await execWinScrollCommand(`SHIFT_WHEEL ${px} ${py} -420`);
+    } else {
+      await execWinScrollCommand(`KEY_RIGHT 7`);
+    }
+  }
+  return { success: true };
+});
+
+ipcMain.handle('finish-snip', async (event, croppedDataUrl) => {
+  if (snipperWindow) {
+    snipperWindow.close();
+    snipperWindow = null;
+  }
+  currentSnipData = null;
+  restoreOverlayStateAfterSnip();
+
+  if (croppedDataUrl) {
+    await writeImageToClipboard(croppedDataUrl);
+  }
+
+  // Open & Focus the Snagit Editor
+  if (!mainWindow) {
+    createWindow();
+  } else {
+    mainWindow.show();
+    mainWindow.focus();
+  }
+
+  if (croppedDataUrl && mainWindow) {
+    mainWindow.webContents.send('snip-completed', croppedDataUrl);
+  }
+  return { success: true };
+});
+
+ipcMain.handle('cancel-snip', () => {
+  if (snipperWindow) {
+    snipperWindow.close();
+    snipperWindow = null;
+  }
+  currentSnipData = null;
+  restoreOverlayStateAfterSnip();
+
+  if (mainWindow && wasMainVisibleBeforeSnip) {
+    mainWindow.show();
+    mainWindow.focus();
+    mainWindow.webContents.send('snip-cancelled');
+  }
+  return { success: true };
+});
+
+// IPC: Snagit OneClick Floating Edge Widget ("ติ่งลัดขอบจอ")
+ipcMain.handle('get-widget-config', () => {
+  return readWidgetConfig();
+});
+
+ipcMain.handle('set-widget-enabled', (event, enabled) => {
+  return setWidgetEnabledState(enabled);
+});
+
+ipcMain.on('set-widget-interactive', (event, interactive) => {
+  if (widgetWindow && !widgetWindow.isDestroyed()) {
+    try {
+      if (interactive) {
+        widgetWindow.setIgnoreMouseEvents(false);
+      } else {
+        widgetWindow.setIgnoreMouseEvents(true, { forward: true });
+      }
+    } catch (_) { }
+  }
+});
+
+ipcMain.on('move-widget', (event, { screenX, screenY }) => {
+  if (!widgetWindow || widgetWindow.isDestroyed()) return;
+  const primaryDisplay = screen.getPrimaryDisplay();
+  const b = primaryDisplay.bounds;
+  const work = primaryDisplay.workArea;
+
+  const distTop = Math.abs(screenY - b.y);
+  const distRight = Math.abs((b.x + b.width) - screenX);
+  const distLeft = Math.abs(screenX - b.x);
+
+  const cfg = readWidgetConfig();
+  let newEdge = 'top';
+  if (distRight < 85 && distRight < distTop) {
+    newEdge = 'right';
+    cfg.offsetRatio = Math.max(0.08, Math.min(0.92, (screenY - work.y - 40) / Math.max(1, work.height - WIDGET_WIN_H)));
+  } else if (distLeft < 85 && distLeft < distTop) {
+    newEdge = 'left';
+    cfg.offsetRatio = Math.max(0.08, Math.min(0.92, (screenY - work.y - 40) / Math.max(1, work.height - WIDGET_WIN_H)));
+  } else {
+    newEdge = 'top';
+    cfg.offsetRatio = Math.max(0.08, Math.min(0.92, (screenX - b.x - WIDGET_WIN_W / 2) / Math.max(1, b.width - WIDGET_WIN_W)));
+  }
+
+  const edgeChanged = cfg.edge !== newEdge;
+  cfg.edge = newEdge;
+  writeWidgetConfig(cfg);
+
+  const wb = computeWidgetWindowBounds(cfg);
+  widgetWindow.setBounds(wb);
+  if (edgeChanged) {
+    widgetWindow.webContents.send('widget-edge-changed', cfg);
+  }
+});
+
+ipcMain.handle('widget-action', async (event, action) => {
+  if (widgetWindow && !widgetWindow.isDestroyed()) {
+    try {
+      widgetWindow.setIgnoreMouseEvents(true, { forward: true });
+    } catch (_) { }
+  }
+
+  switch (action) {
+    case 'capture-all':
+      await startDesktopSnipFlow('all-in-one');
+      break;
+    case 'capture-panoramic':
+      await startDesktopSnipFlow('panoramic');
+      break;
+    case 'capture-scroll-down':
+      await startDesktopSnipFlow('scroll-down');
+      break;
+    case 'capture-scroll-right':
+      await startDesktopSnipFlow('scroll-right');
+      break;
+    case 'capture-fullscreen':
+      await captureQuickFullscreenDirect();
+      break;
+    case 'record-video':
+      if (!mainWindow) {
+        createWindow(true);
+        setTimeout(() => {
+          if (mainWindow && !mainWindow.isDestroyed()) {
+            mainWindow.webContents.send('trigger-start-recording');
+          }
+        }, 500);
+      } else {
+        mainWindow.webContents.send('trigger-start-recording');
+      }
+      break;
+    case 'open-combiner':
+      if (!mainWindow) createWindow(false);
+      else {
+        mainWindow.show();
+        mainWindow.focus();
+      }
+      setTimeout(() => {
+        if (mainWindow && !mainWindow.isDestroyed()) {
+          mainWindow.webContents.send('open-combiner');
+        }
+      }, 200);
+      break;
+    case 'open-editor':
+      if (!mainWindow) createWindow(false);
+      else {
+        mainWindow.show();
+        mainWindow.focus();
+      }
+      break;
+    case 'hide-widget':
+      setWidgetEnabledState(false);
+      break;
+  }
+  return { success: true };
+});
+
+// IPC: Floating Video Recorder HUD (Excluded from Video Capture via WDA_EXCLUDEFROMCAPTURE)
+ipcMain.handle('show-recorder-hud', async () => {
+  try {
+    if (widgetWindow && !widgetWindow.isDestroyed() && widgetWindow.isVisible()) {
+      widgetWindow.hide();
+    }
+    if (mainWindow && !mainWindow.isDestroyed() && mainWindow.isVisible()) {
+      mainWindow.hide();
+    }
+    // Wait briefly for mainWindow hide animation so Editor doesn't appear at frame 0 of recording
+    await new Promise((r) => setTimeout(r, 200));
+
+    if (recorderHudWindow && !recorderHudWindow.isDestroyed()) {
+      recorderHudWindow.showInactive();
+      return { success: true };
+    }
+
+    const primaryDisplay = screen.getPrimaryDisplay();
+    const work = primaryDisplay.workArea;
+    const hudW = 344;
+    const hudH = 62;
+
+    recorderHudWindow = new BrowserWindow({
+      x: Math.round(work.x + work.width - hudW - 24),
+      y: Math.round(work.y + work.height - hudH - 20),
+      width: hudW,
+      height: hudH,
+      frame: false,
+      transparent: true,
+      alwaysOnTop: true,
+      skipTaskbar: true,
+      resizable: false,
+      hasShadow: false,
+      show: false,
+      webPreferences: {
+        preload: path.join(__dirname, 'preload.js'),
+        contextIsolation: true,
+        nodeIntegration: false
+      }
+    });
+
+    try {
+      // Crucial: Exclude floating recorder bar from screen video capture!
+      recorderHudWindow.setContentProtection(true);
+      recorderHudWindow.setAlwaysOnTop(true, 'screen-saver');
+    } catch (e) {
+      debugLog('recorderHudWindow setContentProtection warning:', e);
+    }
+
+    recorderHudWindow.loadFile(path.join(__dirname, 'src', 'recorder-hud.html'));
+    recorderHudWindow.once('ready-to-show', () => {
+      if (recorderHudWindow && !recorderHudWindow.isDestroyed()) {
+        recorderHudWindow.showInactive();
+      }
+    });
+    recorderHudWindow.on('closed', () => {
+      recorderHudWindow = null;
+    });
+
+    return { success: true };
+  } catch (err) {
+    debugLog('show-recorder-hud error:', err);
+    return { success: false, error: err.message };
+  }
+});
+
+ipcMain.handle('hide-recorder-hud', async () => {
+  if (recorderHudWindow && !recorderHudWindow.isDestroyed()) {
+    recorderHudWindow.destroy();
+    recorderHudWindow = null;
+  }
+  restoreOverlayStateAfterSnip();
+  if (!mainWindow) {
+    createWindow(false);
+  } else {
+    if (mainWindow.isMinimized()) mainWindow.restore();
+    mainWindow.show();
+    mainWindow.focus();
+  }
+  return { success: true };
+});
+
+ipcMain.on('update-recorder-hud-state', (event, state) => {
+  if (recorderHudWindow && !recorderHudWindow.isDestroyed()) {
+    recorderHudWindow.webContents.send('recorder-hud-state', state);
+  }
+});
+
+ipcMain.on('recorder-hud-action', (event, action) => {
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send('recorder-hud-action-forward', action);
+  }
+});
+
+// IPC: Persistent Captures Library & History
+ipcMain.handle('get-captures-history', async () => {
+  const metadata = readCapturesMetadata();
+  // Map files to base64 data URLs for fast renderer display
+  const items = [];
+  for (const item of metadata) {
+    const filePath = path.join(capturesDir, item.filename);
+    if (fs.existsSync(filePath)) {
+      try {
+        const fileBuf = await fs.promises.readFile(filePath);
+        items.push({
+          id: item.id,
+          filename: item.filename,
+          time: item.time,
+          date: item.date,
+          dataUrl: `data:image/png;base64,${fileBuf.toString('base64')}`
+        });
+      } catch (e) {
+        console.warn('Failed to read capture file:', filePath, e);
+      }
+    }
+  }
+  return items;
+});
+
+ipcMain.handle('save-capture-to-history', async (event, dataUrl) => {
+  try {
+    ensureCapturesDir();
+    const id = Date.now().toString();
+    const filename = `capture_${id}.png`;
+    const filePath = path.join(capturesDir, filename);
+
+    const base64Data = dataUrl.replace(/^data:image\/\w+;base64,/, '');
+    await fs.promises.writeFile(filePath, Buffer.from(base64Data, 'base64'));
+
+    const now = new Date();
+    const timeStr = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    const dateStr = now.toLocaleDateString();
+
+    const record = {
+      id,
+      filename,
+      time: timeStr,
+      date: dateStr
+    };
+
+    const metadata = readCapturesMetadata();
+    metadata.unshift(record); // Prepend newest
+    writeCapturesMetadata(metadata);
+
+    return {
+      id,
+      filename,
+      time: timeStr,
+      date: dateStr,
+      dataUrl
+    };
+  } catch (err) {
+    console.error('Error saving capture to history:', err);
+    throw err;
+  }
+});
+
+ipcMain.handle('update-capture-in-history', async (event, { id, dataUrl }) => {
+  try {
+    ensureCapturesDir();
+    const metadata = readCapturesMetadata();
+    const item = metadata.find((i) => i.id === id);
+    if (item && dataUrl) {
+      const filePath = path.join(capturesDir, item.filename);
+      const base64Data = dataUrl.replace(/^data:image\/\w+;base64,/, '');
+      await fs.promises.writeFile(filePath, Buffer.from(base64Data, 'base64'));
+      return { success: true };
+    }
+    return { success: false, error: 'Item not found' };
+  } catch (err) {
+    console.error('Error updating capture in history:', err);
+    return { success: false, error: err.message };
+  }
+});
+
+ipcMain.handle('delete-capture-from-history', async (event, idOrIds) => {
+  try {
+    ensureCapturesDir();
+    let metadata = readCapturesMetadata();
+    const ids = Array.isArray(idOrIds) ? idOrIds : [idOrIds];
+    for (const id of ids) {
+      const item = metadata.find((i) => i.id === id);
+      if (item) {
+        const filePath = path.join(capturesDir, item.filename);
+        if (fs.existsSync(filePath)) {
+          await fs.promises.unlink(filePath).catch(() => { });
+        }
+      }
+    }
+    metadata = metadata.filter((i) => !ids.includes(i.id));
+    writeCapturesMetadata(metadata);
+    return { success: true, deletedCount: ids.length };
+  } catch (err) {
+    console.error('Error deleting capture:', err);
+    return { success: false, error: err.message };
+  }
+});
+
+// IPC: Configurable Shortcuts API
+ipcMain.handle('get-shortcuts-config', async () => {
+  return readShortcutsConfig();
+});
+
+ipcMain.handle('set-shortcuts-config', async (event, newConfig) => {
+  try {
+    const cap = newConfig.capture || newConfig.captureScreen || DEFAULT_SHORTCUTS.capture;
+    const tog = newConfig.toggleWindow || DEFAULT_SHORTCUTS.toggleWindow;
+    const comb = newConfig.openCombiner || DEFAULT_SHORTCUTS.openCombiner;
+
+    const clean = {
+      capture: cap,
+      captureScreen: cap,
+      toggleWindow: tog,
+      openCombiner: comb
+    };
+    writeShortcutsConfig(clean);
+    const regResult = registerGlobalShortcuts();
+    updateTrayMenu();
+    return { success: true, config: clean, registered: regResult };
+  } catch (err) {
+    console.error('Failed to update shortcuts config:', err);
+    return { success: false, error: err.message };
+  }
+});
+
+ipcMain.handle('reset-shortcuts-config', async () => {
+  try {
+    writeShortcutsConfig(DEFAULT_SHORTCUTS);
+    const regResult = registerGlobalShortcuts();
+    updateTrayMenu();
+    return { success: true, config: DEFAULT_SHORTCUTS, registered: regResult };
+  } catch (err) {
+    return { success: false, error: err.message };
+  }
+});
+
+ipcMain.handle('clear-captures-history', async () => {
+  try {
+    ensureCapturesDir();
+    const metadata = readCapturesMetadata();
+    for (const item of metadata) {
+      const filePath = path.join(capturesDir, item.filename);
+      if (fs.existsSync(filePath)) {
+        await fs.promises.unlink(filePath).catch(() => { });
+      }
+    }
+    writeCapturesMetadata([]);
+    return { success: true };
+  } catch (err) {
+    console.error('Error clearing history:', err);
+    return { success: false, error: err.message };
+  }
+});
+
+// IPC: Capture sources (Screens & Windows)
+ipcMain.handle('get-sources', async (event, types = ['screen', 'window']) => {
+  try {
+    const sources = await desktopCapturer.getSources({
+      types: types,
+      thumbnailSize: { width: 480, height: 270 },
+      fetchWindowIcons: true
+    });
+
+    return sources.map((source) => ({
+      id: source.id,
+      name: source.name,
+      display_id: source.display_id,
+      thumbnail: source.thumbnail.toDataURL(),
+      appIcon: source.appIcon ? source.appIcon.toDataURL() : null
+    }));
+  } catch (error) {
+    console.error('Error fetching capture sources:', error);
+    throw error;
+  }
+});
+
+// IPC: Clipboard
+ipcMain.handle('copy-image-to-clipboard', async (event, dataUrl) => {
+  return await writeImageToClipboard(dataUrl);
+});
+
+// IPC: Save Dialog & File Writing
+ipcMain.handle('save-file-dialog', async (event, { defaultName, defaultPath, filters }) => {
+  try {
+    const result = await dialog.showSaveDialog(mainWindow, {
+      title: 'Save Capture',
+      defaultPath: defaultName || 'SnapFlow-Capture.png',
+      filters: filters || [
+        { name: 'Images (PNG)', extensions: ['png'] },
+        { name: 'JPEG Image', extensions: ['jpg', 'jpeg'] },
+        { name: 'WebP Image', extensions: ['webp'] },
+        { name: 'All Files', extensions: ['*'] }
+      ]
+    });
+    return result;
+  } catch (error) {
+    console.error('Save dialog error:', error);
+    return { canceled: true, error: error.message };
+  }
+});
+
+ipcMain.handle('write-file', async (event, { filePath, dataUrl, bufferArray }) => {
+  try {
+    if (dataUrl) {
+      const base64Data = dataUrl.replace(/^data:image\/\w+;base64,/, '');
+      const buffer = Buffer.from(base64Data, 'base64');
+      await fs.promises.writeFile(filePath, buffer);
+    } else if (bufferArray) {
+      const buffer = Buffer.from(bufferArray);
+      await fs.promises.writeFile(filePath, buffer);
+    }
+    return { success: true };
+  } catch (error) {
+    console.error('Write file error:', error);
+    return { success: false, error: error.message };
+  }
+});
+
+// ==========================================================
+// IN-APP GITHUB HOT-PATCH AUTO-UPDATER (No Reinstall Needed!)
+// ==========================================================
+const updateConfigFile = path.join(app.getPath('userData'), 'update_config.json');
+const localVersionFile = path.join(__dirname, 'version.json');
+
+function readLocalVersionInfo() {
+  try {
+    if (fs.existsSync(localVersionFile)) {
+      return JSON.parse(fs.readFileSync(localVersionFile, 'utf8').replace(/^\uFEFF/, ''));
+    }
+  } catch (e) {}
+  return { version: app.getVersion() || '1.0.0', repo: '', branch: 'main' };
+}
+
+function normalizeRepoSlug(input) {
+  if (!input || typeof input !== 'string') return '';
+  let s = input.trim();
+  s = s.replace(/^https?:\/\/(www\.)?github\.com\//i, '');
+  s = s.replace(/\.git$/i, '').replace(/\/+$/, '');
+  const parts = s.split('/').filter(Boolean);
+  if (parts.length >= 2) {
+    return `${parts[0]}/${parts[1]}`;
+  }
+  return '';
+}
+
+function readUpdateSettings() {
+  const localVer = readLocalVersionInfo();
+  let saved = {};
+  try {
+    if (fs.existsSync(updateConfigFile)) {
+      saved = JSON.parse(fs.readFileSync(updateConfigFile, 'utf8').replace(/^\uFEFF/, ''));
+    }
+  } catch (e) {}
+
+  return {
+    currentVersion: localVer.version || app.getVersion() || '1.2.0',
+    repo: normalizeRepoSlug(saved.repo || localVer.repo || ''),
+    branch: saved.branch || localVer.branch || 'main',
+    autoUpdate: saved.autoUpdate !== undefined ? !!saved.autoUpdate : false
+  };
+}
+
+function writeUpdateSettings(cfg) {
+  const clean = {
+    repo: normalizeRepoSlug(cfg.repo || ''),
+    branch: (cfg.branch || 'main').trim() || 'main',
+    autoUpdate: !!cfg.autoUpdate
+  };
+  fs.writeFileSync(updateConfigFile, JSON.stringify(clean, null, 2), 'utf8');
+  return { ...clean, currentVersion: readLocalVersionInfo().version || '1.2.0' };
+}
+
+function compareSemver(vA, vB) {
+  const a = String(vA || '0.0.0').replace(/^v/i, '').split('.').map(n => parseInt(n, 10) || 0);
+  const b = String(vB || '0.0.0').replace(/^v/i, '').split('.').map(n => parseInt(n, 10) || 0);
+  for (let i = 0; i < 3; i++) {
+    if ((a[i] || 0) > (b[i] || 0)) return 1;
+    if ((a[i] || 0) < (b[i] || 0)) return -1;
+  }
+  return 0;
+}
+
+ipcMain.handle('get-update-settings', () => {
+  return readUpdateSettings();
+});
+
+ipcMain.handle('save-update-settings', (event, cfg) => {
+  return writeUpdateSettings(cfg || {});
+});
+
+ipcMain.handle('check-for-update', async () => {
+  const settings = readUpdateSettings();
+  if (!settings.repo) {
+    return {
+      configured: false,
+      hasUpdate: false,
+      currentVersion: settings.currentVersion,
+      repo: ''
+    };
+  }
+
+  const ts = Date.now();
+  const candidateUrls = [
+    {
+      versionUrl: `https://raw.githubusercontent.com/${settings.repo}/${settings.branch}/apps/snagit-studio/version.json?t=${ts}`,
+      defaultZipUrl: `https://raw.githubusercontent.com/${settings.repo}/${settings.branch}/apps/snagit-studio/releases/app-update.zip`
+    },
+    {
+      versionUrl: `https://raw.githubusercontent.com/${settings.repo}/${settings.branch}/version.json?t=${ts}`,
+      defaultZipUrl: `https://raw.githubusercontent.com/${settings.repo}/${settings.branch}/releases/app-update.zip`
+    }
+  ];
+
+  try {
+    let remoteData = null;
+    let fallbackZip = '';
+    for (const c of candidateUrls) {
+      const resp = await fetch(c.versionUrl, { cache: 'no-store' });
+      if (resp.ok) {
+        remoteData = await resp.json();
+        fallbackZip = c.defaultZipUrl;
+        break;
+      }
+    }
+
+    if (!remoteData || !remoteData.version) {
+      return {
+        configured: true,
+        hasUpdate: false,
+        currentVersion: settings.currentVersion,
+        repo: settings.repo,
+        error: 'ไม่พบไฟล์ version.json บน GitHub Repository ที่ระบุ (ตรวจสอบว่า Push ขึ้น GitHub และตั้งเป็น Public แล้ว)'
+      };
+    }
+
+    const hasUpdate = compareSemver(remoteData.version, settings.currentVersion) > 0;
+    return {
+      configured: true,
+      hasUpdate,
+      currentVersion: settings.currentVersion,
+      latestVersion: remoteData.version,
+      releaseDate: remoteData.releaseDate || '',
+      changelog: Array.isArray(remoteData.changelog) ? remoteData.changelog : [],
+      downloadUrl: remoteData.downloadUrl || fallbackZip,
+      repo: settings.repo,
+      autoUpdate: settings.autoUpdate
+    };
+  } catch (err) {
+    return {
+      configured: true,
+      hasUpdate: false,
+      currentVersion: settings.currentVersion,
+      repo: settings.repo,
+      error: 'เชื่อมต่อ GitHub ไม่สำเร็จ: ' + err.message
+    };
+  }
+});
+
+ipcMain.handle('apply-app-update', async (event, downloadUrl) => {
+  try {
+    if (!downloadUrl) throw new Error('ไม่มีลิงก์ไฟล์อัปเดต (downloadUrl)');
+
+    const resp = await fetch(downloadUrl, { cache: 'no-store' });
+    if (!resp.ok) {
+      throw new Error(`ดาวน์โหลดแพ็กเกจอัปเดตไม่สำเร็จ (HTTP ${resp.status})`);
+    }
+
+    const arrayBuf = await resp.arrayBuffer();
+    const tempDir = app.getPath('temp');
+    const zipPath = path.join(tempDir, `snagit_update_${Date.now()}.zip`);
+    const extractDir = path.join(tempDir, `snagit_extract_${Date.now()}`);
+    await fs.promises.writeFile(zipPath, Buffer.from(arrayBuf));
+    await fs.promises.mkdir(extractDir, { recursive: true });
+
+    // Extract using Windows native PowerShell Expand-Archive
+    await new Promise((resolve, reject) => {
+      const ps = spawn('powershell.exe', [
+        '-NoProfile',
+        '-NonInteractive',
+        '-ExecutionPolicy',
+        'Bypass',
+        '-Command',
+        `Expand-Archive -LiteralPath '${zipPath.replace(/'/g, "''")}' -DestinationPath '${extractDir.replace(/'/g, "''")}' -Force`
+      ], { windowsHide: true });
+      ps.on('exit', (code) => {
+        if (code === 0) resolve();
+        else reject(new Error('แตกไฟล์อัปเดตไม่สำเร็จ (Exit code ' + code + ')'));
+      });
+      ps.on('error', reject);
+    });
+
+    // Verify package integrity before overwriting __dirname
+    const checkMain = path.join(extractDir, 'main.js');
+    if (!fs.existsSync(checkMain)) {
+      throw new Error('โครงสร้างไฟล์ app-update.zip ไม่ถูกต้อง (ไม่พบ main.js)');
+    }
+
+    // Copy extracted update into current app directory (resources/app)
+    await fs.promises.cp(extractDir, __dirname, { recursive: true, force: true });
+
+    // Cleanup temporary files
+    await fs.promises.unlink(zipPath).catch(() => {});
+    await fs.promises.rm(extractDir, { recursive: true, force: true }).catch(() => {});
+
+    // Relaunch updated app seamlessly!
+    isQuitting = true;
+    stopWinScrollHelper();
+    app.relaunch();
+    app.exit(0);
+    return { success: true };
+  } catch (err) {
+    debugLog('apply-app-update error:', err);
+    return { success: false, error: err.message };
+  }
+});

@@ -1,0 +1,2066 @@
+/**
+ * ==========================================================
+ * SNAGIT STUDIO - APPLICATION CONTROLLER & UI COORDINATOR
+ * ==========================================================
+ */
+
+class SnagitApp {
+  constructor() {
+    this.canvas = document.getElementById('main-canvas');
+    this.viewport = document.getElementById('canvas-viewport');
+    this.editor = new SnagitEditor(this.canvas, this.viewport);
+    this.capture = new SnagitCapture(this);
+
+    // Captures tray history & multi-select
+    this.shelfItems = [];
+    this.selectedShelfIds = new Set();
+    this.lastClickedShelfIdx = null;
+    this.activeShelfIndex = -1;
+    this.activeShelfId = null;
+    this._saveShelfTimeout = null;
+    this.shortcutsConfig = null;
+
+    // Image Combiner / Stitcher
+    this.combiner = new SnagitCombiner(this);
+
+    this.init();
+  }
+
+  init() {
+    this.setupWindowControls();
+    this.setupNavbarEvents();
+    this.setupToolEvents();
+    this.setupDropdownToolEvents();
+    this.setupSecondaryOptionsEvents();
+    this.setupClipboardAndDrop();
+    this.setupShortcuts();
+    this.setupShelfBatchEvents();
+    this.setupHotkeySettingsEvents();
+    this.setupModals();
+    this.loadShortcutsConfig();
+    this.applyDefaultTool();
+
+    // Editor callbacks
+    this.editor.onImageLoaded = () => {
+      document.getElementById('empty-state').style.display = 'none';
+      document.getElementById('canvas-container').style.display = 'inline-block';
+    };
+
+    this.editor.onStateChanged = () => {
+      this.saveActiveShelfItemStateDebounced();
+    };
+
+    this.editor.onSelectionChanged = (ann) => {
+      this.syncSelectionToToolbar(ann);
+    };
+
+    // Listen for Desktop Snip completion from IPC
+    if (window.snagitAPI && window.snagitAPI.onSnipCompleted) {
+      window.snagitAPI.onSnipCompleted((dataUrl) => {
+        this.onNewCapture(dataUrl);
+        this.showToast('📸 แคปเจอร์พื้นที่หน้าจอสำเร็จ! (คัดลอกลงคลิปบอร์ดแล้ว)');
+      });
+    }
+
+    if (window.snagitAPI && window.snagitAPI.onSnipCancelled) {
+      window.snagitAPI.onSnipCancelled(() => {
+        this.showToast('ยกเลิกการจับภาพ');
+      });
+    }
+
+    if (window.snagitAPI && window.snagitAPI.onOpenCombiner) {
+      window.snagitAPI.onOpenCombiner(() => {
+        if (this.combiner) this.combiner.open();
+      });
+    }
+
+    if (window.snagitAPI && window.snagitAPI.onTriggerStartRecording) {
+      window.snagitAPI.onTriggerStartRecording(() => {
+        if (this.capture && (!this.capture.mediaRecorder || this.capture.mediaRecorder.state === 'inactive')) {
+          this.capture.startRecording();
+        }
+      });
+    }
+
+    // Load persistent captures library
+    this.loadCapturesHistory();
+    this.setupAutoStart();
+    this.setupOneClickWidgetToggle();
+    this.setupAppUpdater();
+  }
+
+  // 1. WINDOW CONTROLS (Electron titlebar & autostart)
+  setupWindowControls() {
+    const minBtn = document.getElementById('btn-win-min');
+    const maxBtn = document.getElementById('btn-win-max');
+    const closeBtn = document.getElementById('btn-win-close');
+
+    if (window.snagitAPI) {
+      if (minBtn) minBtn.onclick = () => window.snagitAPI.minimize();
+      if (maxBtn) maxBtn.onclick = () => window.snagitAPI.maximize();
+      if (closeBtn) closeBtn.onclick = () => window.snagitAPI.close();
+    }
+  }
+
+  async setupAutoStart() {
+    const chkAutoStart = document.getElementById('chk-autostart');
+    if (!chkAutoStart || !window.snagitAPI || !window.snagitAPI.getAutoStartStatus) return;
+
+    try {
+      const isAuto = await window.snagitAPI.getAutoStartStatus();
+      chkAutoStart.checked = !!isAuto;
+
+      chkAutoStart.onchange = async () => {
+        const enabled = await window.snagitAPI.setAutoStart(chkAutoStart.checked);
+        chkAutoStart.checked = !!enabled;
+        this.showToast(enabled ? '🚀 ตั้งค่าเปิดพร้อม Windows อัตโนมัติแล้ว' : 'ปิดการเปิดพร้อม Windows แล้ว');
+      };
+
+      if (window.snagitAPI.onAutoStartChanged) {
+        window.snagitAPI.onAutoStartChanged((enabled) => {
+          chkAutoStart.checked = !!enabled;
+        });
+      }
+    } catch (e) {
+      console.warn('AutoStart setup error:', e);
+    }
+  }
+
+  async setupOneClickWidgetToggle() {
+    const chkWidget = document.getElementById('chk-oneclick-widget');
+    if (!chkWidget || !window.snagitAPI || !window.snagitAPI.getWidgetConfig) return;
+
+    try {
+      const cfg = await window.snagitAPI.getWidgetConfig();
+      chkWidget.checked = cfg ? !!cfg.enabled : true;
+
+      chkWidget.onchange = async () => {
+        const updated = await window.snagitAPI.setWidgetEnabled(chkWidget.checked);
+        chkWidget.checked = updated ? !!updated.enabled : chkWidget.checked;
+        this.showToast(chkWidget.checked ? '📌 เปิดแสดงติ่งลัดขอบจอ (SnapFlow Quick) แล้ว' : 'ซ่อนติ่งลัดขอบจอแล้ว');
+      };
+
+      if (window.snagitAPI.onWidgetStatusChanged) {
+        window.snagitAPI.onWidgetStatusChanged((enabled) => {
+          chkWidget.checked = !!enabled;
+        });
+      }
+    } catch (e) {
+      console.warn('OneClick widget setup error:', e);
+    }
+  }
+
+  // 2. NAVBAR EVENTS
+  setupNavbarEvents() {
+    // Capture split button: Main action starts True Fullscreen Desktop Snip
+    const captureMain = document.getElementById('btn-capture-main');
+    const captureChevron = document.getElementById('btn-capture-chevron');
+    const captureDropdown = document.getElementById('capture-dropdown-wrapper') || (captureMain ? captureMain.parentElement : null);
+
+    if (captureMain) {
+      captureMain.onclick = () => {
+        this.capture.startDesktopSnip();
+      };
+    }
+
+    if (captureChevron) {
+      captureChevron.onclick = (e) => {
+        e.stopPropagation();
+        if (captureDropdown) captureDropdown.classList.toggle('active');
+      };
+    }
+
+    document.addEventListener('click', () => {
+      if (captureDropdown) captureDropdown.classList.remove('active');
+    });
+
+    // Dropdown options
+    const optRegion = document.getElementById('opt-capture-region');
+    if (optRegion) {
+      optRegion.onclick = () => {
+        if (captureDropdown) captureDropdown.classList.remove('active');
+        this.capture.startDesktopSnip('all-in-one');
+      };
+    }
+
+    const optPano = document.getElementById('opt-capture-panoramic');
+    if (optPano) {
+      optPano.onclick = () => {
+        if (captureDropdown) captureDropdown.classList.remove('active');
+        this.capture.startDesktopSnip('panoramic');
+      };
+    }
+
+    const optScrollDown = document.getElementById('opt-capture-scroll-down');
+    if (optScrollDown) {
+      optScrollDown.onclick = () => {
+        if (captureDropdown) captureDropdown.classList.remove('active');
+        this.capture.startDesktopSnip('scroll-down');
+      };
+    }
+
+    const optScrollRight = document.getElementById('opt-capture-scroll-right');
+    if (optScrollRight) {
+      optScrollRight.onclick = () => {
+        if (captureDropdown) captureDropdown.classList.remove('active');
+        this.capture.startDesktopSnip('scroll-right');
+      };
+    }
+
+    const optWindow = document.getElementById('opt-capture-window');
+    if (optWindow) {
+      optWindow.onclick = () => {
+        if (captureDropdown) captureDropdown.classList.remove('active');
+        this.capture.openSourcePicker();
+      };
+    }
+
+    const optFull = document.getElementById('opt-capture-fullscreen');
+    if (optFull) {
+      optFull.onclick = () => {
+        if (captureDropdown) captureDropdown.classList.remove('active');
+        this.capture.captureQuickFullscreen();
+      };
+    }
+
+    // Quick empty state action cards
+    const cardCap = document.getElementById('card-capture-now');
+    const cardPaste = document.getElementById('card-paste-now');
+    const cardRec = document.getElementById('card-record-now');
+    const cardCombine = document.getElementById('card-combine-now');
+
+    if (cardCap) cardCap.onclick = () => this.capture.startDesktopSnip();
+    if (cardPaste) cardPaste.onclick = () => this.pasteFromClipboard();
+    if (cardRec) cardRec.onclick = () => this.capture.startRecording();
+    if (cardCombine) cardCombine.onclick = () => this.combiner.open();
+
+    // Combine button in navbar
+    const btnNavCombine = document.getElementById('btn-nav-combine');
+    if (btnNavCombine) {
+      btnNavCombine.onclick = () => this.combiner.open();
+    }
+
+    // Record button
+    document.getElementById('btn-record-video').onclick = () => {
+      this.capture.toggleRecording();
+    };
+
+    // Paste button
+    document.getElementById('btn-paste-clipboard').onclick = () => {
+      this.pasteFromClipboard();
+    };
+
+    // Open file
+    const fileInput = document.getElementById('file-input');
+    fileInput.onchange = (e) => {
+      const file = e.target.files[0];
+      if (file) {
+        const reader = new FileReader();
+        reader.onload = (evt) => {
+          this.onNewCapture(evt.target.result);
+        };
+        reader.readAsDataURL(file);
+      }
+      fileInput.value = '';
+    };
+
+    // Zoom Buttons
+    document.getElementById('btn-zoom-in').onclick = () => this.editor.zoomIn();
+    document.getElementById('btn-zoom-out').onclick = () => this.editor.zoomOut();
+    document.getElementById('btn-zoom-fit').onclick = () => this.editor.fitToScreen();
+
+    // Canvas Frame Controls (Auto-fit & Expand Margins)
+    const btnFitCanvas = document.getElementById('btn-fit-canvas');
+    if (btnFitCanvas) {
+      btnFitCanvas.onclick = () => {
+        if (!this.editor.bgImage) return;
+        this.editor.fitCanvasToContent(40);
+        this.showToast(`📐 ปรับขนาดกรอบผ้าใบให้พอดีกับภาพทั้งหมดแล้ว (${this.editor.canvas.width} × ${this.editor.canvas.height} px)`);
+      };
+    }
+
+    const btnExpandCanvas = document.getElementById('btn-expand-canvas');
+    if (btnExpandCanvas) {
+      btnExpandCanvas.onclick = () => {
+        if (!this.editor.bgImage) return;
+        this.editor.addCanvasMargin(80);
+        this.showToast(`➕ ขยายพื้นที่ขอบผ้าใบเพิ่มแล้ว (${this.editor.canvas.width} × ${this.editor.canvas.height} px)`);
+      };
+    }
+
+    const btnEqualizeLayers = document.getElementById('btn-equalize-layers');
+    if (btnEqualizeLayers) {
+      btnEqualizeLayers.onclick = () => {
+        if (!this.editor.bgImage) return;
+        const res = this.editor.equalizeLayers('width');
+        if (res) {
+          this.showToast(`📐 ปรับขนาดรูปภาพที่ซ้อนให้เท่ากับภาพหลักเรียบร้อยแล้ว (${this.editor.canvas.width} px)`);
+        } else {
+          this.showToast('ไม่มีเลเยอร์รูปภาพซ้อนที่สามารถปรับขนาดได้');
+        }
+      };
+    }
+
+    // Undo / Redo
+    document.getElementById('btn-undo').onclick = () => this.editor.undo();
+    document.getElementById('btn-redo').onclick = () => this.editor.redo();
+
+    // Copy to Clipboard (Snagit Core Feature)
+    document.getElementById('btn-copy-clipboard').onclick = () => {
+      this.copyImageToClipboard();
+    };
+
+    // Save File
+    document.getElementById('btn-save-image').onclick = () => {
+      this.saveImageToFile();
+    };
+
+    // Shelf Tray Actions (Combine, Save Current & Clear All)
+    const btnOpenCombineModal = document.getElementById('btn-open-combine-modal');
+    if (btnOpenCombineModal) {
+      btnOpenCombineModal.onclick = () => this.combiner.open();
+    }
+
+    const btnClearTray = document.getElementById('btn-clear-tray');
+    if (btnClearTray) {
+      btnClearTray.onclick = () => this.clearAllCaptures();
+    }
+    const btnSaveCurrentTray = document.getElementById('btn-save-current-tray');
+    if (btnSaveCurrentTray) {
+      btnSaveCurrentTray.onclick = () => this.saveImageToFile();
+    }
+  }
+
+  // 3. TOOL PALETTE EVENTS (Left toolbar)
+  setupToolEvents() {
+    const toolButtons = document.querySelectorAll('.tool-btn');
+    const toolNames = {
+      select: 'Select & Move',
+      step: 'Step Counter (1, 2, 3...)',
+      arrow: 'Arrow Pointer',
+      callout: 'Callout Bubble',
+      rect: 'Rectangle Box',
+      ellipse: 'Circle / Ellipse',
+      pen: 'Pen (Freehand)',
+      highlighter: 'Highlighter',
+      text: 'Text Label',
+      blur: 'Blur / Pixelate Censor',
+      crop: 'Crop Canvas',
+      magnify: 'Magnify (แว่นขยายซูมเฉพาะจุด)',
+      cutout: 'Cut Out (ตัดแบ่งต่อภาพ)'
+    };
+
+    toolButtons.forEach(btn => {
+      btn.onclick = () => {
+        toolButtons.forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+
+        const tool = btn.dataset.tool;
+        this.editor.activeTool = tool;
+
+        // Update top options bar tag & dropdown
+        const tag = document.getElementById('tag-current-tool');
+        if (tag) tag.textContent = toolNames[tool] || tool;
+        const select = document.getElementById('select-active-tool');
+        if (select && select.value !== tool) {
+          select.value = tool;
+        }
+
+        this.updateContextOptions(tool);
+      };
+    });
+  }
+
+  // Dropdown Tool Selection & Default Tool Setting
+  setupDropdownToolEvents() {
+    const select = document.getElementById('select-active-tool');
+    const btnSetDefault = document.getElementById('btn-set-default-tool');
+
+    if (select) {
+      select.onchange = (e) => {
+        this.triggerTool(e.target.value);
+      };
+    }
+
+    if (btnSetDefault) {
+      btnSetDefault.onclick = () => {
+        const currentTool = this.editor.activeTool || 'step';
+        const currentSize = this.editor.strokeWidth || 4;
+        const currentColor = this.editor.color || '#FF334B';
+        const currentFontSize = this.editor.fontSize || 26;
+
+        localStorage.setItem('snagit_default_tool', currentTool);
+        localStorage.setItem('snagit_default_size', currentSize);
+        localStorage.setItem('snagit_default_color', currentColor);
+        localStorage.setItem('snagit_default_fontsize', currentFontSize);
+        localStorage.setItem(`snagit_tool_size_${currentTool}`, currentSize);
+
+        this.updateDefaultToolUI();
+
+        const toolNames = {
+          select: 'เลือก / ย้ายวัตถุ',
+          step: 'แสตมป์ลำดับ 1, 2, 3',
+          arrow: 'ลูกศรชี้ระบุจุด',
+          callout: 'ป้ายข้อความชี้จุด (Callout)',
+          rect: 'กรอบสี่เหลี่ยม',
+          ellipse: 'วงกลม / วงรี',
+          pen: 'ปากกาวาดเขียน',
+          highlighter: 'ปากกาเน้นข้อความ',
+          text: 'กล่องข้อความ',
+          blur: 'เบลอเซ็นเซอร์ข้อมูล',
+          crop: 'ครอบตัดรูปภาพ',
+          magnify: 'ซูมขยายเฉพาะจุด',
+          cutout: 'ตัดรอยต่อภาพ'
+        };
+        this.showToast(`⭐ บันทึก "${toolNames[currentTool] || currentTool}" (ขนาด ${currentSize}px) เป็นค่าเริ่มต้นแล้ว`);
+      };
+    }
+
+    this.updateDefaultToolUI();
+  }
+
+  updateDefaultToolUI() {
+    const defaultTool = localStorage.getItem('snagit_default_tool') || 'step';
+    const defaultSize = localStorage.getItem('snagit_default_size') || '4';
+    const badge = document.getElementById('badge-default-tool');
+    if (badge) {
+      const toolShortNames = {
+        select: 'เลือกวัตถุ',
+        step: 'Step',
+        arrow: 'Arrow',
+        callout: 'Callout',
+        rect: 'Box',
+        ellipse: 'Circle',
+        pen: 'Pen',
+        highlighter: 'Highlight',
+        text: 'Text',
+        blur: 'Blur',
+        crop: 'Crop',
+        magnify: 'Magnify',
+        cutout: 'Cutout'
+      };
+      badge.textContent = `Default: ${toolShortNames[defaultTool] || defaultTool} (${defaultSize}px)`;
+    }
+  }
+
+  applyDefaultTool() {
+    const defaultTool = localStorage.getItem('snagit_default_tool') || 'step';
+    const defaultSize = parseInt(localStorage.getItem('snagit_default_size'), 10) || 4;
+    const defaultColor = localStorage.getItem('snagit_default_color');
+    const defaultFontSize = parseInt(localStorage.getItem('snagit_default_fontsize'), 10) || 26;
+
+    if (defaultSize) {
+      this.editor.strokeWidth = defaultSize;
+      const strokeSlider = document.getElementById('slider-stroke-width');
+      const strokeValLabel = document.getElementById('val-stroke-width');
+      if (strokeSlider) strokeSlider.value = defaultSize;
+      if (strokeValLabel) strokeValLabel.textContent = `${defaultSize}px`;
+    }
+
+    if (defaultFontSize) {
+      this.setFontSize(defaultFontSize);
+    }
+
+    if (defaultColor) {
+      this.editor.color = defaultColor;
+      const customPicker = document.getElementById('input-custom-color');
+      if (customPicker) customPicker.value = defaultColor;
+      const swatches = document.querySelectorAll('.color-swatch');
+      swatches.forEach(s => {
+        if (s.dataset.color && s.dataset.color.toLowerCase() === defaultColor.toLowerCase()) {
+          s.classList.add('active');
+        } else {
+          s.classList.remove('active');
+        }
+      });
+    }
+
+    this.triggerTool(defaultTool);
+  }
+
+  // Update contextual sub-toolbar based on active tool
+  updateContextOptions(tool) {
+    const stepGroup = document.getElementById('group-step-options');
+    const blurGroup = document.getElementById('group-blur-options');
+    const textGroup = document.getElementById('group-text-options');
+    const fillGroup = document.getElementById('group-fill-options');
+    const magnifyGroup = document.getElementById('group-magnify-options');
+    const cutoutGroup = document.getElementById('group-cutout-options');
+
+    stepGroup.style.display = (tool === 'step') ? 'flex' : 'none';
+    blurGroup.style.display = (tool === 'blur') ? 'flex' : 'none';
+    textGroup.style.display = (tool === 'text' || tool === 'callout') ? 'flex' : 'none';
+    fillGroup.style.display = (tool === 'rect' || tool === 'ellipse') ? 'flex' : 'none';
+    if (magnifyGroup) magnifyGroup.style.display = (tool === 'magnify') ? 'flex' : 'none';
+    if (cutoutGroup) cutoutGroup.style.display = (tool === 'cutout') ? 'flex' : 'none';
+
+    // Crosshair or default cursor
+    if (tool === 'select') {
+      this.canvas.style.cursor = 'default';
+    } else {
+      this.canvas.style.cursor = 'crosshair';
+    }
+  }
+
+  // 4. SECONDARY OPTIONS (Colors, Stroke Width, Sliders, Reset)
+  setupSecondaryOptionsEvents() {
+    // Color presets
+    const swatches = document.querySelectorAll('.color-swatch');
+    const customPicker = document.getElementById('input-custom-color');
+
+    swatches.forEach(swatch => {
+      swatch.onclick = () => {
+        swatches.forEach(s => s.classList.remove('active'));
+        swatch.classList.add('active');
+        const color = swatch.dataset.color;
+        this.editor.color = color;
+        customPicker.value = color;
+
+        // If an item is selected, update its color immediately!
+        if (this.editor.selectedAnnotation) {
+          this.editor.selectedAnnotation.color = color;
+          this.editor.saveState();
+          this.editor.render();
+        }
+      };
+    });
+
+    customPicker.oninput = (e) => {
+      const color = e.target.value;
+      this.editor.color = color;
+      swatches.forEach(s => s.classList.remove('active'));
+
+      if (this.editor.selectedAnnotation) {
+        this.editor.selectedAnnotation.color = color;
+        this.editor.saveState();
+        this.editor.render();
+      }
+    };
+
+    // Stroke width slider
+    const strokeSlider = document.getElementById('slider-stroke-width');
+    const strokeValLabel = document.getElementById('val-stroke-width');
+    strokeSlider.oninput = (e) => {
+      const val = parseInt(e.target.value, 10);
+      this.editor.strokeWidth = val;
+      strokeValLabel.textContent = `${val}px`;
+      localStorage.setItem(`snagit_tool_size_${this.editor.activeTool}`, val);
+
+      const defaultTool = localStorage.getItem('snagit_default_tool') || 'step';
+      if (this.editor.activeTool === defaultTool) {
+        localStorage.setItem('snagit_default_size', val);
+        this.updateDefaultToolUI();
+      }
+
+      if (this.editor.selectedAnnotation) {
+        this.editor.selectedAnnotation.strokeWidth = val;
+        this.editor.saveState();
+        this.editor.render();
+      }
+    };
+
+    // Font size controls (Manual number input, steppers, and quick presets dropdown)
+    const inputFontSize = document.getElementById('input-font-size');
+    if (inputFontSize) {
+      inputFontSize.oninput = (e) => {
+        const val = parseInt(e.target.value, 10);
+        if (!isNaN(val) && val >= 8 && val <= 250) {
+          this.setFontSize(val);
+        }
+      };
+      inputFontSize.onchange = (e) => {
+        this.setFontSize(e.target.value);
+      };
+      inputFontSize.onkeydown = (e) => {
+        if (e.key === 'Enter') {
+          this.setFontSize(e.target.value);
+          inputFontSize.blur();
+        }
+      };
+    }
+
+    const btnDec = document.getElementById('btn-font-size-dec');
+    if (btnDec) {
+      btnDec.onclick = () => {
+        this.setFontSize((this.editor.fontSize || 26) - 2);
+      };
+    }
+
+    const btnInc = document.getElementById('btn-font-size-inc');
+    if (btnInc) {
+      btnInc.onclick = () => {
+        this.setFontSize((this.editor.fontSize || 26) + 2);
+      };
+    }
+
+    const selectFontSize = document.getElementById('select-font-size');
+    if (selectFontSize) {
+      selectFontSize.onchange = (e) => {
+        if (e.target.value) {
+          this.setFontSize(e.target.value);
+        }
+      };
+    }
+
+    // Step reset button
+    document.getElementById('btn-reset-step').onclick = () => {
+      this.editor.stepNumber = 1;
+      this.editor.updateStepUI();
+      this.showToast('รีเซ็ตลำดับตัวเลขกลับเป็น #1 แล้ว');
+    };
+
+    // Blur type & strength
+    const blurTypeSelect = document.getElementById('select-blur-type');
+    const blurSlider = document.getElementById('slider-blur-strength');
+
+    blurTypeSelect.onchange = (e) => {
+      this.editor.blurType = e.target.value;
+    };
+    blurSlider.oninput = (e) => {
+      this.editor.blurRadius = parseInt(e.target.value, 10);
+    };
+
+    // Fill checkbox
+    const fillChk = document.getElementById('chk-fill-shape');
+    fillChk.onchange = (e) => {
+      this.editor.isFilled = e.target.checked;
+      if (this.editor.selectedAnnotation && this.editor.selectedAnnotation.isFilled !== undefined) {
+        this.editor.selectedAnnotation.isFilled = this.editor.isFilled;
+        this.editor.saveState();
+        this.editor.render();
+      }
+    };
+
+    // Magnify controls
+    const magnifySlider = document.getElementById('slider-magnify-scale');
+    const magnifyValLabel = document.getElementById('val-magnify-scale');
+    const magnifyShapeSelect = document.getElementById('select-magnify-shape');
+    if (magnifySlider) {
+      magnifySlider.oninput = (e) => {
+        const val = parseInt(e.target.value, 10) / 10;
+        this.editor.magnifyScale = val;
+        if (magnifyValLabel) magnifyValLabel.textContent = `${val.toFixed(1)}×`;
+        if (this.editor.selectedAnnotation && this.editor.selectedAnnotation.scale !== undefined) {
+          this.editor.selectedAnnotation.scale = val;
+          this.editor.saveState();
+          this.editor.render();
+        }
+      };
+    }
+    if (magnifyShapeSelect) {
+      magnifyShapeSelect.onchange = (e) => {
+        this.editor.magnifyShape = e.target.value;
+        if (this.editor.selectedAnnotation && this.editor.selectedAnnotation.shape !== undefined) {
+          this.editor.selectedAnnotation.shape = e.target.value;
+          this.editor.saveState();
+          this.editor.render();
+        }
+      };
+    }
+
+    // Cutout controls
+    const cutoutStyleSelect = document.getElementById('select-cutout-style');
+    if (cutoutStyleSelect) {
+      cutoutStyleSelect.onchange = (e) => {
+        this.editor.cutoutStyle = e.target.value;
+      };
+    }
+
+    // Delete selected & clear all
+    document.getElementById('btn-delete-selected').onclick = () => this.editor.deleteSelected();
+    document.getElementById('btn-clear-canvas').onclick = () => this.editor.clearAllAnnotations();
+  }
+
+  // 5. CLIPBOARD PASTE & DRAG-AND-DROP (With smart stitching HUD)
+  setupClipboardAndDrop() {
+    window.addEventListener('paste', (e) => {
+      const items = (e.clipboardData || e.originalEvent.clipboardData).items;
+      for (const item of items) {
+        if (item.type.indexOf('image') !== -1) {
+          const blob = item.getAsFile();
+          const reader = new FileReader();
+          reader.onload = async (evt) => {
+            if (!this.editor.bgImage) {
+              this.onNewCapture(evt.target.result);
+              this.showToast('วางรูปภาพจากคลิปบอร์ดแล้ว');
+            } else {
+              await this.editor.addImageLayer(evt.target.result);
+              this.showToast('🖐️ วางเป็นเลเยอร์แล้ว! คลิกลากขยับไปมาหรือย่อขยายได้ตามใจ');
+            }
+          };
+          reader.readAsDataURL(blob);
+          e.preventDefault();
+          break;
+        }
+      }
+    });
+
+    const viewport = document.getElementById('canvas-viewport');
+    const hud = document.getElementById('canvas-drop-zones');
+
+    let dragCounter = 0;
+
+    const showHUD = () => {
+      if (hud && this.editor.bgImage) {
+        hud.style.display = 'flex';
+      }
+    };
+
+    const hideHUD = () => {
+      if (hud) {
+        hud.style.display = 'none';
+        hud.querySelectorAll('.drop-zone-cell').forEach(c => c.classList.remove('hovered'));
+      }
+    };
+
+    this.hideCanvasDropZones = hideHUD;
+
+    if (viewport) {
+      viewport.addEventListener('dragenter', (e) => {
+        e.preventDefault();
+        dragCounter++;
+        showHUD();
+      });
+
+      viewport.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        e.dataTransfer.dropEffect = 'copy';
+
+        if (!this.editor.bgImage || !hud) return;
+
+        const cells = hud.querySelectorAll('.drop-zone-cell');
+        cells.forEach(cell => {
+          const rect = cell.getBoundingClientRect();
+          if (e.clientX >= rect.left && e.clientX <= rect.right &&
+            e.clientY >= rect.top && e.clientY <= rect.bottom) {
+            cell.classList.add('hovered');
+          } else {
+            cell.classList.remove('hovered');
+          }
+        });
+      });
+
+      viewport.addEventListener('dragleave', (e) => {
+        dragCounter--;
+        if (dragCounter <= 0) {
+          dragCounter = 0;
+          hideHUD();
+        }
+      });
+
+      viewport.addEventListener('drop', async (e) => {
+        e.preventDefault();
+        dragCounter = 0;
+
+        const hoveredCell = hud ? hud.querySelector('.drop-zone-cell.hovered') : null;
+        const action = hoveredCell ? hoveredCell.dataset.action : 'freeform';
+        hideHUD();
+
+        let droppedDataUrl = null;
+
+        if (this.draggedShelfItem) {
+          droppedDataUrl = this.draggedShelfItem.dataUrl;
+          this.draggedShelfItem = null;
+        } else if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+          const file = e.dataTransfer.files[0];
+          if (file.type.startsWith('image/')) {
+            droppedDataUrl = await new Promise((resolve) => {
+              const reader = new FileReader();
+              reader.onload = (ev) => resolve(ev.target.result);
+              reader.readAsDataURL(file);
+            });
+          }
+        } else {
+          const text = e.dataTransfer.getData('text/plain');
+          if (text && text.startsWith('data:image/')) {
+            droppedDataUrl = text;
+          }
+        }
+
+        if (!droppedDataUrl) return;
+
+        // If no image is currently on canvas, open this image
+        if (!this.editor.bgImage) {
+          this.onNewCapture(droppedDataUrl);
+          this.showToast('โหลดรูปภาพเรียบร้อยแล้ว');
+          return;
+        }
+
+        // Perform drop action
+        if (action === 'freeform') {
+          const dropPos = this.editor.clientToCanvas(e.clientX, e.clientY);
+          const layer = await this.editor.addImageLayer(droppedDataUrl);
+          if (layer) {
+            // Center the layer around drop coordinates
+            layer.x = Math.max(20, Math.round(dropPos.x - (layer.width / 2)));
+            layer.y = Math.max(20, Math.round(dropPos.y - (layer.height / 2)));
+            this.editor.autoExpandCanvasIfNeeded(60);
+            this.editor.render();
+            this.showToast('🖐️ วางเป็นเลเยอร์ขนาด 100% เท่าต้นฉบับแล้ว! ลากจัดวางได้อิสระ');
+          }
+        } else if (action === 'bottom') {
+          const layer = await this.editor.addStitchedLayer(droppedDataUrl, 'bottom', 24);
+          if (layer) {
+            this.showToast('⬇️ รวมภาพต่อด้านล่าง (เว้นระยะ 24px) เรียบร้อย! ขยับและจัดการได้ทุกภาพ');
+          }
+        } else if (action === 'right') {
+          const layer = await this.editor.addStitchedLayer(droppedDataUrl, 'right', 24);
+          if (layer) {
+            this.showToast('➡️ รวมภาพต่อด้านขวา (เว้นระยะ 24px) เรียบร้อย! ขยับและจัดการได้ทุกภาพ');
+          }
+        } else if (action === 'combine') {
+          const currentDataUrl = this.editor.exportToDataURL('image/png');
+          this.combiner.open([currentDataUrl, droppedDataUrl]);
+        }
+      });
+    }
+
+    // Global dragover & drop fallback
+    window.addEventListener('dragover', (e) => e.preventDefault());
+    window.addEventListener('drop', (e) => {
+      if (e.target.closest('#canvas-viewport') || e.target.closest('#tray-list') || e.target.closest('#modal-combine-images')) {
+        return;
+      }
+      e.preventDefault();
+      if (e.dataTransfer.files.length > 0) {
+        const file = e.dataTransfer.files[0];
+        if (file.type.startsWith('image/')) {
+          const reader = new FileReader();
+          reader.onload = (evt) => {
+            this.onNewCapture(evt.target.result);
+            this.showToast('โหลดไฟล์รูปภาพแล้ว');
+          };
+          reader.readAsDataURL(file);
+        }
+      }
+    });
+  }
+
+  async onImageMerged(combinedDataUrl, toastMessage = '✨ รวมภาพเรียบร้อยแล้ว!') {
+    let record = null;
+    if (window.snagitAPI && window.snagitAPI.saveCaptureToHistory) {
+      try {
+        record = await window.snagitAPI.saveCaptureToHistory(combinedDataUrl);
+      } catch (err) {
+        console.warn('Error saving merged image:', err);
+      }
+    }
+    if (!record) {
+      record = {
+        id: Date.now().toString(),
+        dataUrl: combinedDataUrl,
+        time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+      };
+    }
+    this.shelfItems.unshift(record);
+    this.renderShelf();
+    if (this.combiner) this.combiner.renderHistoryPicker();
+    this.showToast(toastMessage);
+  }
+
+  async pasteFromClipboard() {
+    try {
+      const clipboardItems = await navigator.clipboard.read();
+      for (const item of clipboardItems) {
+        const imageType = item.types.find(type => type.startsWith('image/'));
+        if (imageType) {
+          const blob = await item.getType(imageType);
+          const reader = new FileReader();
+          reader.onload = (evt) => {
+            this.onNewCapture(evt.target.result);
+            this.showToast('วางรูปภาพจากคลิปบอร์ดแล้ว');
+          };
+          reader.readAsDataURL(blob);
+          return;
+        }
+      }
+      this.showToast('ไม่พบข้อมูลรูปภาพในคลิปบอร์ด (ลองกด Ctrl+V)');
+    } catch (err) {
+      this.showToast('โปรดกด Ctrl+V เพื่อวางภาพ');
+    }
+  }
+
+  // Helper: Match a KeyboardEvent against an Electron accelerator string
+  matchesAccelerator(e, accelerator) {
+    if (!accelerator) return false;
+    const parts = accelerator.split('+').map(p => p.trim());
+
+    const needCtrl = parts.some(p => ['commandorcontrol', 'control', 'ctrl', 'cmd', 'command'].includes(p.toLowerCase()));
+    const needAlt = parts.some(p => p.toLowerCase() === 'alt');
+    const needShift = parts.some(p => p.toLowerCase() === 'shift');
+
+    const hasCtrl = !!(e.ctrlKey || e.metaKey);
+    const hasAlt = !!e.altKey;
+    const hasShift = !!e.shiftKey;
+
+    if (needCtrl !== hasCtrl || needAlt !== hasAlt || needShift !== hasShift) {
+      return false;
+    }
+
+    const keyPart = parts.find(p => !['commandorcontrol', 'control', 'ctrl', 'cmd', 'command', 'alt', 'shift', 'meta'].includes(p.toLowerCase()));
+    if (!keyPart) return false;
+
+    const kp = keyPart.toLowerCase();
+    const ek = (e.key || '').toLowerCase();
+    const ec = (e.code || '').toLowerCase();
+
+    if (kp === 'space' && (ek === ' ' || ec === 'space')) return true;
+    if (kp === 'printscreen' && (ek === 'printscreen' || ec === 'printscreen')) return true;
+    if (ek === kp) return true;
+    if (ec === `key${kp}` || ec === `digit${kp}`) return true;
+
+    return false;
+  }
+
+  // 6. KEYBOARD SHORTCUTS
+  setupShortcuts() {
+    window.addEventListener('keydown', (e) => {
+      if (document.activeElement && ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName)) {
+        return;
+      }
+
+      const captureKey = this.shortcutsConfig?.capture || this.shortcutsConfig?.captureScreen || 'CommandOrControl+Q';
+      const combinerKey = this.shortcutsConfig?.openCombiner || 'CommandOrControl+Shift+M';
+
+      // Screen Snip hotkey: check user-configured shortcut or PrintScreen fallback
+      if (this.matchesAccelerator(e, captureKey) || (e.key === 'PrintScreen' && captureKey !== 'PrintScreen')) {
+        e.preventDefault();
+        this.capture.startDesktopSnip();
+        return;
+      }
+
+      // Open Combiner hotkey
+      if (this.matchesAccelerator(e, combinerKey)) {
+        e.preventDefault();
+        this.combiner.open();
+        return;
+      }
+
+      const key = e.key.toLowerCase();
+
+      // Tool switches
+      if (key === 'v') this.triggerTool('select');
+      else if (key === 's') this.triggerTool('step');
+      else if (key === 'a') this.triggerTool('arrow');
+      else if (key === 'c' && !e.ctrlKey && !e.metaKey) this.triggerTool('callout');
+      else if (key === 'r') this.triggerTool('rect');
+      else if (key === 'o') this.triggerTool('ellipse');
+      else if (key === 'p') this.triggerTool('pen');
+      else if (key === 'h') this.triggerTool('highlighter');
+      else if (key === 't') this.triggerTool('text');
+      else if (key === 'b') this.triggerTool('blur');
+      else if (key === 'x') this.triggerTool('crop');
+      else if (key === 'm' && !e.ctrlKey && !e.metaKey) this.triggerTool('magnify');
+      else if (key === 'k') this.triggerTool('cutout');
+
+      // Actions
+      // Shelf Multi-Select: Ctrl+A to select all old captures in history
+      if ((e.ctrlKey || e.metaKey) && (key === 'a' || e.code === 'KeyA')) {
+        if (!this.editor || !this.editor.activeTextElement) {
+          if (this.shelfItems.length > 0) {
+            e.preventDefault();
+            this.selectAllShelfItems();
+            return;
+          }
+        }
+      }
+
+      // Shelf Multi-Select: Delete / Backspace to remove selected captures
+      if ((e.key === 'Delete' || e.key === 'Backspace') && this.selectedShelfIds.size > 0) {
+        if (!this.editor || !this.editor.activeTextElement) {
+          e.preventDefault();
+          this.deleteSelectedShelfItems();
+          return;
+        }
+      }
+
+      // Shelf Multi-Select: Escape to clear selection
+      if (e.key === 'Escape' && this.selectedShelfIds.size > 0) {
+        this.clearShelfSelection();
+        return;
+      }
+
+      if ((e.ctrlKey || e.metaKey) && (key === 'c' || e.code === 'KeyC')) {
+        this.copyImageToClipboard();
+        e.preventDefault();
+      }
+      if ((e.ctrlKey || e.metaKey) && (key === 'm' || e.code === 'KeyM')) {
+        this.combiner.open();
+        e.preventDefault();
+      }
+      if (e.ctrlKey && key === 's') {
+        this.saveImageToFile();
+        e.preventDefault();
+      }
+      if (e.ctrlKey && (e.key === '=' || e.key === '+')) {
+        this.editor.zoomIn();
+        e.preventDefault();
+      }
+      if (e.ctrlKey && e.key === '-') {
+        this.editor.zoomOut();
+        e.preventDefault();
+      }
+    });
+  }
+
+  triggerTool(toolName) {
+    const btn = document.querySelector(`.tool-btn[data-tool="${toolName}"]`);
+    if (btn) btn.click();
+  }
+
+  // 7. MODALS & VIDEO PREVIEWS
+  setupModals() {
+    // Close source picker
+    const closeSrc = document.getElementById('btn-close-source-modal');
+    if (closeSrc) {
+      closeSrc.onclick = () => {
+        document.getElementById('modal-source-picker').style.display = 'none';
+      };
+    }
+
+    // Video modal buttons
+    const closeVid = document.getElementById('btn-close-video-modal');
+    const discardVid = document.getElementById('btn-discard-video');
+    const saveVid = document.getElementById('btn-save-video');
+
+    const hideVideoModal = () => {
+      const modal = document.getElementById('modal-video-preview');
+      const player = document.getElementById('preview-video-player');
+      player.pause();
+      player.src = '';
+      modal.style.display = 'none';
+    };
+
+    if (closeVid) closeVid.onclick = hideVideoModal;
+    if (discardVid) discardVid.onclick = hideVideoModal;
+
+    if (saveVid) {
+      saveVid.onclick = async () => {
+        if (!this.capture.recordedVideoBlob) return;
+        const arrayBuf = await this.capture.recordedVideoBlob.arrayBuffer();
+        const defaultName = `SnapFlow-Record-${new Date().toISOString().replace(/[:.]/g, '-')}.webm`;
+
+        if (window.snagitAPI && window.snagitAPI.saveFileDialog) {
+          const res = await window.snagitAPI.saveFileDialog({
+            defaultName,
+            filters: [{ name: 'WebM Video', extensions: ['webm'] }]
+          });
+          if (!res.canceled && res.filePath) {
+            await window.snagitAPI.writeFile({
+              filePath: res.filePath,
+              bufferArray: new Uint8Array(arrayBuf)
+            });
+            this.showToast('บันทึกไฟล์วิดีโอเรียบร้อยแล้ว!');
+            hideVideoModal();
+          }
+        } else {
+          // Browser fallback download
+          const a = document.createElement('a');
+          a.href = URL.createObjectURL(this.capture.recordedVideoBlob);
+          a.download = defaultName;
+          a.click();
+          this.showToast('เริ่มดาวน์โหลดไฟล์วิดีโอแล้ว!');
+          hideVideoModal();
+        }
+      };
+    }
+  }
+
+  // Font size coordinator (Manual number input, steppers, and quick presets dropdown)
+  setFontSize(size) {
+    const num = Math.max(8, Math.min(250, parseInt(size, 10) || 26));
+    this.editor.fontSize = num;
+    try {
+      localStorage.setItem('snagit_default_fontsize', num);
+    } catch (_) { }
+
+    const input = document.getElementById('input-font-size');
+    if (input && document.activeElement !== input) {
+      input.value = num;
+    }
+
+    const select = document.getElementById('select-font-size');
+    if (select) {
+      const opts = Array.from(select.options).map(o => o.value);
+      select.value = opts.includes(String(num)) ? String(num) : '';
+    }
+
+    if (this.editor.selectedAnnotation && typeof this.editor.selectedAnnotation.fontSize !== 'undefined') {
+      this.editor.selectedAnnotation.fontSize = num;
+      this.editor.saveState();
+      this.editor.render();
+    }
+  }
+
+  // Synchronize properties toolbar when an annotation is selected or deselected
+  syncSelectionToToolbar(ann) {
+    const textGroup = document.getElementById('group-text-options');
+    const inputFontSize = document.getElementById('input-font-size');
+    const selectFontSize = document.getElementById('select-font-size');
+    const sliderWidth = document.getElementById('slider-stroke-width');
+    const fillChk = document.getElementById('chk-fill-shape');
+
+    if (ann) {
+      if (ann.type === 'text' || ann.type === 'callout') {
+        if (textGroup) textGroup.style.display = 'flex';
+        if (typeof ann.fontSize === 'number') {
+          if (inputFontSize && document.activeElement !== inputFontSize) {
+            inputFontSize.value = ann.fontSize;
+          }
+          if (selectFontSize) {
+            const opts = Array.from(selectFontSize.options).map(o => o.value);
+            selectFontSize.value = opts.includes(String(ann.fontSize)) ? String(ann.fontSize) : '';
+          }
+        }
+      }
+      if (sliderWidth && typeof ann.strokeWidth === 'number') {
+        sliderWidth.value = ann.strokeWidth;
+      }
+      if (fillChk && typeof ann.isFilled !== 'undefined') {
+        fillChk.checked = !!ann.isFilled;
+      }
+    } else {
+      this.updateContextOptions(this.editor.activeTool);
+    }
+  }
+
+  // 8. PERSISTENT CAPTURES HISTORY & SHELF
+  saveActiveShelfItemState() {
+    if (!this.activeShelfId) return;
+    const item = this.shelfItems.find(i => i.id === this.activeShelfId);
+    if (!item || !this.editor || !this.editor.bgImage) return;
+
+    // Snapshot annotations, step number, core bounds and canvas dimensions
+    item.annotations = this.editor.annotations.map(a => Object.assign(Object.create(Object.getPrototypeOf(a)), a));
+    item.stepNumber = this.editor.stepNumber;
+    item.canvasWidth = this.editor.canvas.width;
+    item.canvasHeight = this.editor.canvas.height;
+    item.coreImage = this.editor.coreImage || null;
+    item.coreBounds = this.editor.coreBounds ? { ...this.editor.coreBounds } : null;
+    item.manualMargin = this.editor.manualMargin ? { ...this.editor.manualMargin } : { top: 0, right: 0, bottom: 0, left: 0 };
+    if (this.editor.getBaseImageDataUrl) {
+      const base = this.editor.getBaseImageDataUrl();
+      if (base) item.baseDataUrl = base;
+    }
+
+    // Generate flattened preview
+    const previewDataUrl = (this.editor.getThumbnailDataURL ? this.editor.getThumbnailDataURL() : this.editor.exportToDataURL('image/png', 0.85));
+    if (previewDataUrl) {
+      item.dataUrl = previewDataUrl;
+      const shelfImg = document.querySelector(`.shelf-item[data-id="${item.id}"] img`);
+      if (shelfImg) shelfImg.src = previewDataUrl;
+
+      if (window.snagitAPI && window.snagitAPI.updateCaptureInHistory) {
+        window.snagitAPI.updateCaptureInHistory({
+          id: item.id,
+          dataUrl: previewDataUrl
+        }).catch(err => console.warn('Update capture error:', err));
+      }
+    }
+  }
+
+  saveActiveShelfItemStateDebounced() {
+    if (!this.activeShelfId) return;
+    const item = this.shelfItems.find(i => i.id === this.activeShelfId);
+    if (!item || !this.editor || !this.editor.bgImage) return;
+
+    // Immediate in-memory sync of annotations array so switching images is always 100% current
+    item.annotations = this.editor.annotations.map(a => Object.assign(Object.create(Object.getPrototypeOf(a)), a));
+    item.stepNumber = this.editor.stepNumber;
+
+    if (this._saveShelfTimeout) clearTimeout(this._saveShelfTimeout);
+    this._saveShelfTimeout = setTimeout(() => {
+      this.saveActiveShelfItemState();
+    }, 250);
+  }
+
+  loadShelfItemIntoEditor(item) {
+    if (!item) return;
+    this.activeShelfId = item.id;
+
+    // Update shelf item active CSS highlight
+    const list = document.getElementById('tray-list');
+    if (list) {
+      list.querySelectorAll('.shelf-item').forEach(el => {
+        if (el.dataset.id === item.id) {
+          el.classList.add('active');
+        } else {
+          el.classList.remove('active');
+        }
+      });
+    }
+
+    const sourceToLoad = item.baseDataUrl || item.dataUrl;
+    const annotationsToRestore = item.annotations || [];
+    const stepToRestore = item.stepNumber || 1;
+    const metaToRestore = (item.coreImage && item.coreBounds)
+      ? { coreImage: item.coreImage, coreBounds: item.coreBounds, manualMargin: item.manualMargin }
+      : null;
+
+    this.editor.loadImage(sourceToLoad, annotationsToRestore, stepToRestore, metaToRestore);
+  }
+
+  async loadCapturesHistory() {
+    if (window.snagitAPI && window.snagitAPI.getCapturesHistory) {
+      try {
+        const items = await window.snagitAPI.getCapturesHistory();
+        this.shelfItems = (items || []).map(i => ({
+          ...i,
+          baseDataUrl: i.baseDataUrl || i.dataUrl,
+          annotations: i.annotations || [],
+          stepNumber: i.stepNumber || 1
+        }));
+        this.renderShelf();
+        if (this.shelfItems.length > 0) {
+          this.loadShelfItemIntoEditor(this.shelfItems[0]);
+        }
+      } catch (err) {
+        console.error('Failed to load captures history:', err);
+      }
+    }
+  }
+
+  async onNewCapture(dataUrl) {
+    // 1. Auto-save current active shelf item if any
+    this.saveActiveShelfItemState();
+
+    let record = null;
+    if (window.snagitAPI && window.snagitAPI.saveCaptureToHistory) {
+      try {
+        record = await window.snagitAPI.saveCaptureToHistory(dataUrl);
+      } catch (err) {
+        console.warn('Error saving to history disk:', err);
+      }
+    }
+
+    if (!record) {
+      record = {
+        id: Date.now().toString(),
+        dataUrl: dataUrl,
+        time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+      };
+    }
+
+    record.baseDataUrl = dataUrl;
+    record.annotations = [];
+    record.stepNumber = 1;
+
+    this.shelfItems.unshift(record);
+    this.loadShelfItemIntoEditor(record);
+    this.renderShelf();
+    this.applyDefaultTool();
+    if (this.combiner) this.combiner.renderHistoryPicker();
+    this.showToast('📸 แคปเจอร์สำเร็จ! บันทึกลงประวัติเรียบร้อยแล้ว');
+  }
+
+  renderShelf() {
+    const list = document.getElementById('tray-list');
+    const countBadge = document.getElementById('tray-count');
+    if (!list) return;
+
+    // Prune stale selected IDs that no longer exist in shelf
+    const currentIds = new Set(this.shelfItems.map(i => i.id));
+    for (const id of this.selectedShelfIds) {
+      if (!currentIds.has(id)) this.selectedShelfIds.delete(id);
+    }
+    this.updateShelfBatchUI();
+
+    countBadge.textContent = `${this.shelfItems.length} items`;
+    list.innerHTML = '';
+
+    if (this.shelfItems.length === 0) {
+      const capKey = this.formatShortcutForDisplay(this.shortcutsConfig?.capture || this.shortcutsConfig?.captureScreen || 'Ctrl + Q');
+      list.innerHTML = `<div class="shelf-empty-hint">ยังไม่มีภาพที่บันทึก กด <strong>${capKey}</strong> บนหน้าจอใดก็ได้เพื่อเริ่มลากคลุมจับภาพ</div>`;
+      return;
+    }
+
+    this.shelfItems.forEach((item, idx) => {
+      const isSelected = this.selectedShelfIds.has(item.id);
+      const isActive = this.activeShelfId ? (item.id === this.activeShelfId) : (idx === 0);
+      const div = document.createElement('div');
+      div.className = `shelf-item ${isActive ? 'active' : ''} ${isSelected ? 'selected-batch' : ''}`;
+      div.dataset.id = item.id;
+      div.draggable = true;
+      div.title = `ภาพเมื่อ ${item.time || ''} - คลิกเพื่อเปิด / กด Ctrl+คลิก หรือติ๊กถูกเพื่อเลือกหลายรูป`;
+      div.innerHTML = `
+        <div class="shelf-item-select-checkbox" title="เลือก/ยกเลิกรูปนี้ (หรือกด Ctrl+A เพื่อเลือกทั้งหมด)">
+          <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg>
+        </div>
+        <img src="${item.dataUrl}" alt="Capture">
+        <span class="shelf-item-badge">${item.time || ''}</span>
+        <div class="shelf-item-actions">
+          <button class="shelf-item-btn btn-item-combine" title="นำภาพนี้ไปรวมกับภาพอื่น (Combine)">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="8" rx="2"/><rect x="3" y="13" width="18" height="8" rx="2"/></svg>
+          </button>
+          <button class="shelf-item-btn btn-item-save" title="บันทึกภาพนี้ลงเครื่อง">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
+          </button>
+          <button class="shelf-item-btn btn-item-delete" title="ลบภาพนี้ออกจากประวัติ">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+          </button>
+        </div>
+      `;
+
+      // Checkbox click: toggle batch multi-select
+      const chk = div.querySelector('.shelf-item-select-checkbox');
+      if (chk) {
+        chk.onclick = (e) => {
+          e.stopPropagation();
+          this.toggleShelfItemSelection(item.id, idx);
+        };
+      }
+
+      // Drag and drop for shelf items
+      div.ondragstart = (e) => {
+        this.draggedShelfItem = item;
+        div.classList.add('is-dragging');
+        e.dataTransfer.effectAllowed = 'copyMove';
+        e.dataTransfer.setData('text/plain', item.dataUrl);
+      };
+
+      div.ondragend = () => {
+        div.classList.remove('is-dragging');
+        list.querySelectorAll('.shelf-item').forEach(el => el.classList.remove('drag-over-merge'));
+        setTimeout(() => {
+          this.draggedShelfItem = null;
+        }, 300);
+      };
+
+      div.ondragover = (e) => {
+        if ((this.draggedShelfItem && this.draggedShelfItem.id !== item.id) || (e.dataTransfer.types && e.dataTransfer.types.includes('Files'))) {
+          e.preventDefault();
+          e.dataTransfer.dropEffect = 'copy';
+          div.classList.add('drag-over-merge');
+        }
+      };
+
+      div.ondragleave = () => {
+        div.classList.remove('drag-over-merge');
+      };
+
+      div.ondrop = async (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        div.classList.remove('drag-over-merge');
+
+        const sourceItem = this.draggedShelfItem;
+        if (sourceItem && sourceItem.id !== item.id) {
+          this.combiner.open([item.dataUrl, sourceItem.dataUrl]);
+          this.showToast('🧩 เปิดเครื่องมือรวมภาพจาก 2 ภาพที่คุณลากมาวางแล้ว!');
+          this.draggedShelfItem = null;
+          return;
+        }
+
+        if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+          const file = e.dataTransfer.files[0];
+          if (file.type.startsWith('image/')) {
+            const reader = new FileReader();
+            reader.onload = (ev) => {
+              this.combiner.open([item.dataUrl, ev.target.result]);
+              this.showToast('🧩 เปิดเครื่องมือรวมภาพกับไฟล์ที่คุณลากมาวางแล้ว!');
+            };
+            reader.readAsDataURL(file);
+          }
+        }
+      };
+
+      // Item click: handles Ctrl+Click (multi-select), Shift+Click (range select), or normal click to load
+      div.onclick = (e) => {
+        if (e.target.closest('.shelf-item-actions') || e.target.closest('.shelf-item-select-checkbox')) return;
+
+        if (e.ctrlKey || e.metaKey) {
+          e.preventDefault();
+          this.toggleShelfItemSelection(item.id, idx);
+          return;
+        }
+
+        if (e.shiftKey && this.lastClickedShelfIdx !== null) {
+          e.preventDefault();
+          const start = Math.min(this.lastClickedShelfIdx, idx);
+          const end = Math.max(this.lastClickedShelfIdx, idx);
+          for (let i = start; i <= end; i++) {
+            if (this.shelfItems[i]) this.selectedShelfIds.add(this.shelfItems[i].id);
+          }
+          this.updateShelfBatchUI();
+          return;
+        }
+
+        this.lastClickedShelfIdx = idx;
+
+        if (this.activeShelfId === item.id) return;
+
+        // Auto-save active item before switching
+        this.saveActiveShelfItemState();
+
+        this.loadShelfItemIntoEditor(item);
+      };
+
+      // Combine button on individual item
+      const combBtn = div.querySelector('.btn-item-combine');
+      if (combBtn) {
+        combBtn.onclick = (e) => {
+          e.stopPropagation();
+          this.combiner.open([item.dataUrl]);
+        };
+      }
+
+      // Save button on individual item
+      const saveBtn = div.querySelector('.btn-item-save');
+      if (saveBtn) {
+        saveBtn.onclick = (e) => {
+          e.stopPropagation();
+          this.saveSpecificImageToFile(item.dataUrl);
+        };
+      }
+
+      // Delete button on individual item
+      const delBtn = div.querySelector('.btn-item-delete');
+      if (delBtn) {
+        delBtn.onclick = async (e) => {
+          e.stopPropagation();
+          await this.deleteCaptureItem(item.id);
+        };
+      }
+
+      list.appendChild(div);
+    });
+  }
+
+  toggleShelfItemSelection(id, idx) {
+    if (this.selectedShelfIds.has(id)) {
+      this.selectedShelfIds.delete(id);
+    } else {
+      this.selectedShelfIds.add(id);
+      this.lastClickedShelfIdx = idx;
+    }
+    this.updateShelfBatchUI();
+  }
+
+  selectAllShelfItems() {
+    if (this.shelfItems.length === 0) return;
+    this.shelfItems.forEach(i => this.selectedShelfIds.add(i.id));
+    this.updateShelfBatchUI();
+    this.showToast(`เลือกทั้งหมด ${this.selectedShelfIds.size} รูปแล้ว (กด Delete หรือคลิกปุ่มลบได้เลย)`);
+  }
+
+  clearShelfSelection() {
+    this.selectedShelfIds.clear();
+    this.updateShelfBatchUI();
+  }
+
+  updateShelfBatchUI() {
+    const list = document.getElementById('tray-list');
+    if (list) {
+      const items = list.querySelectorAll('.shelf-item');
+      items.forEach(el => {
+        const id = el.dataset.id;
+        if (this.selectedShelfIds.has(id)) {
+          el.classList.add('selected-batch');
+        } else {
+          el.classList.remove('selected-batch');
+        }
+      });
+    }
+
+    const batchBar = document.getElementById('shelf-batch-actions');
+    const selectedCount = document.getElementById('shelf-selected-count');
+    const delCount = document.getElementById('btn-del-count');
+
+    if (this.selectedShelfIds.size > 0) {
+      if (batchBar) batchBar.style.display = 'flex';
+      if (selectedCount) selectedCount.textContent = `เลือก ${this.selectedShelfIds.size} รูป`;
+      if (delCount) delCount.textContent = this.selectedShelfIds.size;
+    } else {
+      if (batchBar) batchBar.style.display = 'none';
+    }
+  }
+
+  async deleteSelectedShelfItems() {
+    if (this.selectedShelfIds.size === 0) return;
+    const count = this.selectedShelfIds.size;
+    if (!confirm(`คุณต้องการลบภาพที่เลือกไว้ ${count} ภาพออกจากประวัติใช่หรือไม่?`)) return;
+
+    const idsToDelete = Array.from(this.selectedShelfIds);
+    if (window.snagitAPI && window.snagitAPI.deleteCaptureFromHistory) {
+      await window.snagitAPI.deleteCaptureFromHistory(idsToDelete);
+    }
+
+    this.shelfItems = this.shelfItems.filter(i => !this.selectedShelfIds.has(i.id));
+    this.selectedShelfIds.clear();
+    this.renderShelf();
+    if (this.combiner) this.combiner.renderHistoryPicker();
+    this.showToast(`🗑️ ลบภาพที่เลือก ${count} ภาพเรียบร้อยแล้ว`);
+
+    if (this.shelfItems.length > 0) {
+      this.loadShelfItemIntoEditor(this.shelfItems[0]);
+    } else {
+      this.activeShelfId = null;
+      this.editor.bgImage = null;
+      this.editor.annotations = [];
+      this.editor.render();
+      document.getElementById('empty-state').style.display = 'flex';
+      document.getElementById('canvas-container').style.display = 'none';
+    }
+  }
+
+  setupShelfBatchEvents() {
+    const btnSelectAll = document.getElementById('btn-select-all-tray');
+    if (btnSelectAll) {
+      btnSelectAll.onclick = () => {
+        if (this.selectedShelfIds.size === this.shelfItems.length && this.shelfItems.length > 0) {
+          this.clearShelfSelection();
+        } else {
+          this.selectAllShelfItems();
+        }
+      };
+    }
+
+    const btnDeleteSelected = document.getElementById('btn-delete-selected-tray');
+    if (btnDeleteSelected) {
+      btnDeleteSelected.onclick = () => this.deleteSelectedShelfItems();
+    }
+
+    const btnCombineSelected = document.getElementById('btn-combine-selected-tray');
+    if (btnCombineSelected) {
+      btnCombineSelected.onclick = () => {
+        const selectedImages = this.shelfItems
+          .filter(i => this.selectedShelfIds.has(i.id))
+          .map(i => i.dataUrl);
+        if (selectedImages.length > 0) {
+          this.combiner.open(selectedImages);
+        }
+      };
+    }
+
+    const btnCancelSelect = document.getElementById('btn-cancel-select-tray');
+    if (btnCancelSelect) {
+      btnCancelSelect.onclick = () => this.clearShelfSelection();
+    }
+  }
+
+  async deleteCaptureItem(id) {
+    if (window.snagitAPI && window.snagitAPI.deleteCaptureFromHistory) {
+      await window.snagitAPI.deleteCaptureFromHistory(id);
+    }
+    const idx = this.shelfItems.findIndex(i => i.id === id);
+    if (idx !== -1) {
+      this.selectedShelfIds.delete(id);
+      this.shelfItems.splice(idx, 1);
+      this.renderShelf();
+      if (this.combiner) this.combiner.renderHistoryPicker();
+      this.showToast('🗑️ ลบภาพออกจากประวัติแล้ว');
+
+      if (this.shelfItems.length > 0) {
+        this.loadShelfItemIntoEditor(this.shelfItems[0]);
+      } else {
+        this.activeShelfId = null;
+        this.editor.bgImage = null;
+        this.editor.annotations = [];
+        this.editor.render();
+        document.getElementById('empty-state').style.display = 'flex';
+        document.getElementById('canvas-container').style.display = 'none';
+      }
+    }
+  }
+
+  async clearAllCaptures() {
+    if (this.shelfItems.length === 0) return;
+    if (!confirm('คุณต้องการลบประวัติภาพที่เคยแคปทั้งหมดใช่หรือไม่?')) return;
+
+    if (window.snagitAPI && window.snagitAPI.clearCapturesHistory) {
+      await window.snagitAPI.clearCapturesHistory();
+    }
+    this.shelfItems = [];
+    this.activeShelfId = null;
+    this.renderShelf();
+    if (this.combiner) this.combiner.renderHistoryPicker();
+    this.editor.bgImage = null;
+    this.editor.annotations = [];
+    this.editor.render();
+    document.getElementById('empty-state').style.display = 'flex';
+    document.getElementById('canvas-container').style.display = 'none';
+    this.showToast('ล้างประวัติภาพทั้งหมดเรียบร้อยแล้ว');
+  }
+
+  async saveSpecificImageToFile(dataUrl) {
+    const defaultName = `SnapFlow-Capture-${new Date().toISOString().replace(/[:.]/g, '-')}.png`;
+    if (window.snagitAPI && window.snagitAPI.saveFileDialog) {
+      const res = await window.snagitAPI.saveFileDialog({
+        defaultName,
+        filters: [
+          { name: 'PNG Image', extensions: ['png'] },
+          { name: 'JPEG Image', extensions: ['jpg'] },
+          { name: 'All Files', extensions: ['*'] }
+        ]
+      });
+      if (!res.canceled && res.filePath) {
+        await window.snagitAPI.writeFile({ filePath: res.filePath, dataUrl });
+        this.showToast('บันทึกรูปภาพเรียบร้อยแล้ว!');
+      }
+    } else {
+      const a = document.createElement('a');
+      a.href = dataUrl;
+      a.download = defaultName;
+      a.click();
+      this.showToast('ดาวน์โหลดรูปภาพแล้ว');
+    }
+  }
+
+  // 9. COPY IMAGE TO CLIPBOARD (Instant Snagit Workflow)
+  async copyImageToClipboard() {
+    if (!this.editor.bgImage) {
+      this.showToast('ยังไม่มีภาพใน Canvas ให้คัดลอก');
+      return;
+    }
+
+    const dataUrl = this.editor.exportToDataURL('image/png');
+
+    if (window.snagitAPI && window.snagitAPI.copyImageToClipboard) {
+      const res = await window.snagitAPI.copyImageToClipboard(dataUrl);
+      if (res && res.success) {
+        this.showToast('📋 คัดลอกรูปลง Clipboard แล้ว! (พร้อมกด Ctrl+V ในแอปอื่น)');
+      } else {
+        this.showToast('เกิดข้อผิดพลาดในการคัดลอก: ' + (res ? res.error : 'unknown'));
+      }
+    } else {
+      // Browser Clipboard API fallback
+      try {
+        const blob = await (await fetch(dataUrl)).blob();
+        await navigator.clipboard.write([
+          new ClipboardItem({ 'image/png': blob })
+        ]);
+        this.showToast('📋 คัดลอกรูปลง Clipboard แล้ว!');
+      } catch (err) {
+        this.showToast('คัดลอกไม่สำเร็จ: ' + err.message);
+      }
+    }
+  }
+
+  // 10. SAVE IMAGE TO FILE
+  async saveImageToFile() {
+    if (!this.editor.bgImage) {
+      this.showToast('ยังไม่มีภาพใน Canvas ให้บันทึก');
+      return;
+    }
+
+    const dataUrl = this.editor.exportToDataURL('image/png');
+    const defaultName = `SnapFlow-Capture-${new Date().toISOString().replace(/[:.]/g, '-')}.png`;
+
+    if (window.snagitAPI && window.snagitAPI.saveFileDialog) {
+      const res = await window.snagitAPI.saveFileDialog({
+        defaultName,
+        filters: [
+          { name: 'PNG Image', extensions: ['png'] },
+          { name: 'JPEG Image', extensions: ['jpg', 'jpeg'] },
+          { name: 'WebP Image', extensions: ['webp'] }
+        ]
+      });
+
+      if (!res.canceled && res.filePath) {
+        await window.snagitAPI.writeFile({
+          filePath: res.filePath,
+          dataUrl: dataUrl
+        });
+        this.showToast('บันทึกรูปภาพสำเร็จ: ' + res.filePath.split(/[\\/]/).pop());
+      }
+    } else {
+      // Browser fallback download
+      const a = document.createElement('a');
+      a.href = dataUrl;
+      a.download = defaultName;
+      a.click();
+      this.showToast('ดาวน์โหลดรูปภาพแล้ว');
+    }
+  }
+
+  // 11. HOTKEY SHORTCUTS SETTINGS & CONFIGURATION
+  async loadShortcutsConfig() {
+    if (window.snagitAPI && window.snagitAPI.getShortcutsConfig) {
+      try {
+        this.shortcutsConfig = await window.snagitAPI.getShortcutsConfig();
+        this.updateShortcutsTitlebarBadge();
+      } catch (err) {
+        console.warn('Error loading shortcuts config:', err);
+      }
+    }
+  }
+
+  updateShortcutsTitlebarBadge() {
+    if (!this.shortcutsConfig) return;
+    const badgeCap = document.getElementById('badge-capture-key');
+    const badgeTog = document.getElementById('badge-toggle-key');
+    const hintCap = document.getElementById('hint-capture-key');
+    const cap = this.shortcutsConfig.capture || this.shortcutsConfig.captureScreen;
+    if (badgeCap && cap) {
+      badgeCap.textContent = this.formatShortcutForDisplay(cap);
+    }
+    if (badgeTog && this.shortcutsConfig.toggleWindow) {
+      badgeTog.textContent = this.formatShortcutForDisplay(this.shortcutsConfig.toggleWindow);
+    }
+    if (hintCap && cap) {
+      hintCap.textContent = this.formatShortcutForDisplay(cap);
+    }
+  }
+
+  formatShortcutForDisplay(accelerator) {
+    if (!accelerator) return '';
+    return accelerator
+      .replace(/CommandOrControl|Control/g, 'Ctrl')
+      .replace(/\+/g, ' + ');
+  }
+
+  setupHotkeySettingsEvents() {
+    const modal = document.getElementById('modal-settings');
+    const btnOpen = document.getElementById('btn-open-settings');
+    const btnNavbar = document.getElementById('btn-navbar-settings');
+    const badgeApp = document.getElementById('app-hotkey-badge');
+    const btnClose = document.getElementById('btn-close-settings-modal');
+    const btnCancel = document.getElementById('btn-cancel-settings');
+    const btnSave = document.getElementById('btn-save-settings');
+    const btnReset = document.getElementById('btn-reset-shortcuts');
+
+    const inputCapture = document.getElementById('input-hotkey-capture');
+    const inputToggle = document.getElementById('input-hotkey-toggle');
+    const inputCombiner = document.getElementById('input-hotkey-combiner');
+
+    const openSettings = async () => {
+      await this.loadShortcutsConfig();
+      const cfg = this.shortcutsConfig || {
+        capture: 'CommandOrControl+Q',
+        toggleWindow: 'CommandOrControl+Shift+S',
+        openCombiner: 'CommandOrControl+Shift+M'
+      };
+
+      const cap = cfg.capture || cfg.captureScreen || 'CommandOrControl+Q';
+      if (inputCapture) inputCapture.value = this.formatShortcutForDisplay(cap);
+      if (inputToggle) inputToggle.value = this.formatShortcutForDisplay(cfg.toggleWindow);
+      if (inputCombiner) inputCombiner.value = this.formatShortcutForDisplay(cfg.openCombiner);
+
+      if (modal) modal.style.display = 'flex';
+    };
+
+    const closeSettings = () => {
+      if (modal) modal.style.display = 'none';
+      [inputCapture, inputToggle, inputCombiner].forEach(inp => inp && inp.classList.remove('recording'));
+    };
+
+    if (btnOpen) btnOpen.onclick = openSettings;
+    if (btnNavbar) btnNavbar.onclick = openSettings;
+    if (badgeApp) badgeApp.onclick = openSettings;
+    if (btnClose) btnClose.onclick = closeSettings;
+    if (btnCancel) btnCancel.onclick = closeSettings;
+
+    if (modal) {
+      modal.onclick = (e) => {
+        if (e.target === modal) closeSettings();
+      };
+    }
+
+    // Key recording for each input
+    const setupKeyRecorder = (inputEl) => {
+      if (!inputEl) return;
+
+      inputEl.onclick = () => {
+        inputEl.classList.add('recording');
+        inputEl.placeholder = 'กดคีย์ลัดที่ต้องการบนคีย์บอร์ด...';
+      };
+
+      inputEl.onkeydown = (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+
+        // Ignore bare modifier keys
+        if (['Control', 'Shift', 'Alt', 'Meta'].includes(e.key)) {
+          return;
+        }
+
+        let parts = [];
+        if (e.ctrlKey || e.metaKey) parts.push('Ctrl');
+        if (e.altKey) parts.push('Alt');
+        if (e.shiftKey) parts.push('Shift');
+
+        let keyName = e.key;
+        if (keyName === ' ') keyName = 'Space';
+        else if (keyName.length === 1) keyName = keyName.toUpperCase();
+        else if (keyName.startsWith('Arrow')) keyName = keyName.replace('Arrow', '');
+
+        parts.push(keyName);
+        inputEl.value = parts.join(' + ');
+        inputEl.classList.remove('recording');
+      };
+
+      inputEl.onblur = () => {
+        inputEl.classList.remove('recording');
+      };
+    };
+
+    setupKeyRecorder(inputCapture);
+    setupKeyRecorder(inputToggle);
+    setupKeyRecorder(inputCombiner);
+
+    // Clear buttons
+    const bindClear = (btnId, inputEl) => {
+      const b = document.getElementById(btnId);
+      if (b && inputEl) {
+        b.onclick = () => {
+          inputEl.value = '';
+          inputEl.focus();
+        };
+      }
+    };
+    bindClear('btn-clear-hotkey-capture', inputCapture);
+    bindClear('btn-clear-hotkey-toggle', inputToggle);
+    bindClear('btn-clear-hotkey-combiner', inputCombiner);
+
+    // Presets
+    document.querySelectorAll('.btn-pill-preset').forEach(btn => {
+      btn.onclick = () => {
+        const target = btn.dataset.target;
+        const key = btn.dataset.key;
+        if (target === 'capture' && inputCapture) inputCapture.value = this.formatShortcutForDisplay(key);
+        if (target === 'toggle' && inputToggle) inputToggle.value = this.formatShortcutForDisplay(key);
+        if (target === 'combiner' && inputCombiner) inputCombiner.value = this.formatShortcutForDisplay(key);
+      };
+    });
+
+    // Save button
+    if (btnSave) {
+      btnSave.onclick = async () => {
+        const toAccelerator = (val, fallback) => {
+          if (!val || !val.trim()) return fallback;
+          return val
+            .trim()
+            .split(/\s*\+\s*/)
+            .map(p => {
+              const low = p.toLowerCase();
+              if (low === 'ctrl' || low === 'control' || low === 'cmd' || low === 'command') return 'CommandOrControl';
+              if (low === 'alt') return 'Alt';
+              if (low === 'shift') return 'Shift';
+              return p;
+            })
+            .join('+');
+        };
+
+        const captureVal = toAccelerator(inputCapture?.value, 'CommandOrControl+Q');
+        const toggleVal = toAccelerator(inputToggle?.value, 'CommandOrControl+Shift+S');
+        const combinerVal = toAccelerator(inputCombiner?.value, 'CommandOrControl+Shift+M');
+
+        const newConfig = {
+          capture: captureVal,
+          captureScreen: captureVal,
+          toggleWindow: toggleVal,
+          openCombiner: combinerVal
+        };
+
+        if (window.snagitAPI && window.snagitAPI.setShortcutsConfig) {
+          const res = await window.snagitAPI.setShortcutsConfig(newConfig);
+          if (res && res.success) {
+            this.shortcutsConfig = res.config;
+            this.updateShortcutsTitlebarBadge();
+            const disp = this.formatShortcutForDisplay(captureVal);
+            this.showToast(`✅ บันทึกคีย์ลัดแคปภาพ [${disp}] เรียบร้อยแล้ว!`);
+            closeSettings();
+          } else {
+            this.showToast('⚠️ ไม่สามารถลงทะเบียนคีย์ลัดบางตัวได้ (อาจซ้ำกับระบบ)');
+          }
+        }
+      };
+    }
+
+    // Reset button
+    if (btnReset) {
+      btnReset.onclick = async () => {
+        if (!confirm('คุณต้องการรีเซ็ตคีย์ลัดทั้งหมดกลับเป็นค่าเริ่มต้นใช่หรือไม่?')) return;
+        if (window.snagitAPI && window.snagitAPI.resetShortcutsConfig) {
+          const res = await window.snagitAPI.resetShortcutsConfig();
+          if (res && res.config) {
+            this.shortcutsConfig = res.config;
+            const cap = res.config.capture || res.config.captureScreen;
+            if (inputCapture) inputCapture.value = this.formatShortcutForDisplay(cap);
+            if (inputToggle) inputToggle.value = this.formatShortcutForDisplay(res.config.toggleWindow);
+            if (inputCombiner) inputCombiner.value = this.formatShortcutForDisplay(res.config.openCombiner);
+            this.updateShortcutsTitlebarBadge();
+            this.showToast('🔄 คืนค่าคีย์ลัดเป็นค่าเริ่มต้นแล้ว (Ctrl + Q)');
+          }
+        }
+      };
+    }
+  }
+
+  // 12. IN-APP GITHUB HOT-PATCH AUTO-UPDATER
+  async setupAppUpdater() {
+    const btnOpen = document.getElementById('btn-open-updater');
+    const modal = document.getElementById('modal-app-updater');
+    const btnClose = document.getElementById('btn-close-updater-modal');
+    const badgeVer = document.getElementById('badge-app-version');
+    const lblCurVer = document.getElementById('lbl-current-version');
+    const inputRepo = document.getElementById('input-update-repo');
+    const btnSaveRepo = document.getElementById('btn-save-update-repo');
+    const chkAuto = document.getElementById('chk-auto-apply-update');
+    const btnCheckNow = document.getElementById('btn-check-update-now');
+    const statusBox = document.getElementById('updater-status-box');
+    const btnApply = document.getElementById('btn-apply-update-now');
+
+    if (!window.snagitAPI || !window.snagitAPI.getUpdateSettings) return;
+
+    let pendingDownloadUrl = '';
+
+    const refreshSettingsUI = async () => {
+      try {
+        const s = await window.snagitAPI.getUpdateSettings();
+        if (s) {
+          if (badgeVer) badgeVer.textContent = `v${s.currentVersion}`;
+          if (lblCurVer) lblCurVer.textContent = `v${s.currentVersion}`;
+          if (inputRepo) inputRepo.value = s.repo || '';
+          if (chkAuto) chkAuto.checked = !!s.autoUpdate;
+        }
+      } catch (_) {}
+    };
+
+    const runCheck = async (isSilentStartup = false) => {
+      if (!isSilentStartup && statusBox) {
+        statusBox.style.background = '#EFF6FF';
+        statusBox.style.borderColor = '#BFDBFE';
+        statusBox.style.color = '#1E3A8A';
+        statusBox.innerHTML = '⏳ กำลังตรวจสอบเวอร์ชันล่าสุดจาก GitHub...';
+      }
+      if (btnApply) btnApply.style.display = 'none';
+
+      const res = await window.snagitAPI.checkForUpdate();
+      if (!res) return;
+
+      if (badgeVer && res.currentVersion) {
+        badgeVer.textContent = `v${res.currentVersion}`;
+      }
+      if (lblCurVer && res.currentVersion) {
+        lblCurVer.textContent = `v${res.currentVersion}`;
+      }
+
+      if (!res.configured) {
+        if (!isSilentStartup && statusBox) {
+          statusBox.innerHTML = 'ℹ️ ยังไม่ได้ระบุลิงก์ GitHub Repository — กรอกชื่อ Repo ด้านบน (เช่น <code>username/myprogram</code>) แล้วกดบันทึกได้เลยครับ';
+        }
+        return;
+      }
+
+      if (res.error) {
+        if (!isSilentStartup && statusBox) {
+          statusBox.style.background = '#FEF2F2';
+          statusBox.style.borderColor = '#FECACA';
+          statusBox.style.color = '#991B1B';
+          statusBox.textContent = '⚠️ ' + res.error;
+        }
+        return;
+      }
+
+      if (res.hasUpdate) {
+        pendingDownloadUrl = res.downloadUrl;
+        if (btnOpen) {
+          btnOpen.style.borderColor = '#10B981';
+          btnOpen.style.background = 'rgba(16, 185, 129, 0.25)';
+          if (badgeVer) badgeVer.textContent = `✨ มีอัปเดต v${res.latestVersion}!`;
+        }
+
+        const notesHtml = (res.changelog && res.changelog.length > 0)
+          ? '<ul style="margin: 6px 0 0 18px;">' + res.changelog.map(c => `<li>${c}</li>`).join('') + '</ul>'
+          : '';
+
+        if (statusBox) {
+          statusBox.style.background = '#F0FDF4';
+          statusBox.style.borderColor = '#86EFAC';
+          statusBox.style.color = '#14532D';
+          statusBox.innerHTML = `🎉 <strong>พบเวอร์ชันใหม่ v${res.latestVersion}!</strong> (ของเดิม v${res.currentVersion}) ${notesHtml}`;
+        }
+        if (btnApply) {
+          btnApply.style.display = 'inline-flex';
+          btnApply.textContent = `🚀 อัปเดตเป็น v${res.latestVersion} ทันที (ไม่ต้องลงใหม่)`;
+        }
+
+        if (isSilentStartup) {
+          if (res.autoUpdate && pendingDownloadUrl) {
+            this.showToast(`⚡ พบเวอร์ชันใหม่ v${res.latestVersion}! กำลัง Auto-Update อัตโนมัติ...`);
+            await window.snagitAPI.applyAppUpdate(pendingDownloadUrl);
+          } else {
+            this.showToast(`✨ มีอัปเดตเวอร์ชันใหม่ v${res.latestVersion}! กดปุ่ม [🔄 อัปเดต] ด้านบนได้เลย`);
+          }
+        }
+      } else if (!isSilentStartup && statusBox) {
+        statusBox.style.background = '#F0FDF4';
+        statusBox.style.borderColor = '#BBF7D0';
+        statusBox.style.color = '#166534';
+        statusBox.innerHTML = `✅ โปรแกรมของคุณเป็นเวอร์ชันล่าสุดแล้ว (<strong>v${res.currentVersion}</strong>)`;
+      }
+    };
+
+    await refreshSettingsUI();
+
+    if (btnOpen && modal) {
+      btnOpen.onclick = async () => {
+        await refreshSettingsUI();
+        modal.style.display = 'flex';
+        runCheck(false);
+      };
+    }
+    if (btnClose && modal) {
+      btnClose.onclick = () => { modal.style.display = 'none'; };
+    }
+    if (btnSaveRepo) {
+      btnSaveRepo.onclick = async () => {
+        const saved = await window.snagitAPI.saveUpdateSettings({
+          repo: inputRepo ? inputRepo.value : '',
+          autoUpdate: chkAuto ? chkAuto.checked : false
+        });
+        if (inputRepo && saved) inputRepo.value = saved.repo || '';
+        this.showToast('✅ บันทึกการตั้งค่า GitHub Auto-Update แล้ว');
+        runCheck(false);
+      };
+    }
+    if (chkAuto) {
+      chkAuto.onchange = async () => {
+        await window.snagitAPI.saveUpdateSettings({
+          repo: inputRepo ? inputRepo.value : '',
+          autoUpdate: chkAuto.checked
+        });
+      };
+    }
+    if (btnCheckNow) {
+      btnCheckNow.onclick = () => runCheck(false);
+    }
+    if (btnApply) {
+      btnApply.onclick = async () => {
+        if (!pendingDownloadUrl) return;
+        btnApply.disabled = true;
+        btnApply.textContent = '⏳ กำลังดาวน์โหลดและติดตั้งอัปเดต (ประมาณ 3 วินาที)...';
+        const res = await window.snagitAPI.applyAppUpdate(pendingDownloadUrl);
+        if (res && !res.success) {
+          btnApply.disabled = false;
+          btnApply.textContent = '🚀 ลองอัปเดตอีกครั้ง';
+          this.showToast('⚠️ อัปเดตไม่สำเร็จ: ' + (res.error || ''));
+        }
+      };
+    }
+
+    // Silent background check 3.5s after startup
+    setTimeout(() => runCheck(true).catch(() => {}), 3500);
+  }
+
+  // Toast Notification
+  showToast(message) {
+    const toast = document.getElementById('toast');
+    const msg = document.getElementById('toast-message');
+    if (!toast || !msg) return;
+
+    msg.textContent = message;
+    toast.classList.add('show');
+
+    if (this.toastTimeout) clearTimeout(this.toastTimeout);
+    this.toastTimeout = setTimeout(() => {
+      toast.classList.remove('show');
+    }, 2800);
+  }
+}
+
+// Bootstrap application on DOM ready
+window.addEventListener('DOMContentLoaded', () => {
+  window.app = new SnagitApp();
+});
