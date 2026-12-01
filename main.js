@@ -484,19 +484,25 @@ function createWindow(initiallyHidden = false) {
 
   mainWindow.loadFile(path.join(__dirname, 'src', 'index.html'));
 
+function showMainWindowMaximized() {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  if (mainWindow.isMinimized()) mainWindow.restore();
+  if (!mainWindow.isMaximized()) mainWindow.maximize();
+  mainWindow.show();
+  mainWindow.focus();
+}
+
   mainWindow.once('ready-to-show', () => {
     debugLog('mainWindow ready-to-show event fired');
     if (!initiallyHidden) {
-      mainWindow.show();
-      mainWindow.focus();
+      showMainWindowMaximized();
     }
   });
 
   mainWindow.webContents.on('did-finish-load', () => {
     debugLog('mainWindow finished loading HTML');
     if (!initiallyHidden) {
-      mainWindow.show();
-      mainWindow.focus();
+      showMainWindowMaximized();
     }
   });
 
@@ -635,42 +641,44 @@ function setWidgetEnabledState(enabled) {
   return cfg;
 }
 
-// System Tray
+// System Tray (Bilingual TH / EN)
 function updateTrayMenu() {
   if (!tray) return;
   const isAutoStart = app.getLoginItemSettings().openAtLogin;
   const widgetCfg = readWidgetConfig();
   const config = readShortcutsConfig();
+  const lang = readAppLanguage();
+  const isEn = lang === 'en';
   const cap = formatAcceleratorForMenu(config.capture || config.captureScreen || 'CommandOrControl+Q');
   const tog = formatAcceleratorForMenu(config.toggleWindow || 'CommandOrControl+Shift+S');
   const comb = formatAcceleratorForMenu(config.openCombiner || 'CommandOrControl+Shift+M');
 
   const contextMenu = Menu.buildFromTemplate([
     {
-      label: `📷 แคปหน้าจอ All-in-One (${cap})`,
+      label: isEn ? `📷 All-in-One Capture (${cap})` : `📷 แคปหน้าจอ All-in-One (${cap})`,
       click: () => startDesktopSnipFlow('all-in-one')
     },
     {
-      label: '↔️ แคปเลื่อนเมาส์ & Merge อัตโนมัติ (Panoramic)',
+      label: isEn ? '↔️ Panoramic Scroll & Merge' : '↔️ แคปเลื่อนเมาส์ & Merge อัตโนมัติ (Panoramic)',
       click: () => startDesktopSnipFlow('panoramic')
     },
     {
-      label: '⬇️ แคปเลื่อนลงอัตโนมัติ (Scroll Down)',
+      label: isEn ? '⬇️ Auto-Scroll Down' : '⬇️ แคปเลื่อนลงอัตโนมัติ (Scroll Down)',
       click: () => startDesktopSnipFlow('scroll-down')
     },
     {
-      label: '➡️ แคปเลื่อนขวาอัตโนมัติ (Scroll Right)',
+      label: isEn ? '➡️ Auto-Scroll Right' : '➡️ แคปเลื่อนขวาอัตโนมัติ (Scroll Right)',
       click: () => startDesktopSnipFlow('scroll-right')
     },
     { type: 'separator' },
     {
-      label: `🖼️ เปิด SnapFlow Editor (${tog})`,
+      label: isEn ? `🖼️ Open SnapFlow Editor (${tog})` : `🖼️ เปิด SnapFlow Editor (${tog})`,
       click: () => {
         toggleMainWindow();
       }
     },
     {
-      label: `🧩 รวมภาพหลายรูป (${comb})`,
+      label: isEn ? `🧩 Combine Images (${comb})` : `🧩 รวมภาพหลายรูป (${comb})`,
       click: () => {
         if (!mainWindow) {
           createWindow();
@@ -685,7 +693,7 @@ function updateTrayMenu() {
     },
     { type: 'separator' },
     {
-      label: '📌 แสดงติ่งลัดขอบจอ (SnapFlow OneClick Widget)',
+      label: isEn ? '📌 Show Floating Quick Bar' : '📌 แสดงแถบเมนูด่วนขอบจอ (Quick Bar)',
       type: 'checkbox',
       checked: widgetCfg.enabled,
       click: (item) => {
@@ -693,7 +701,7 @@ function updateTrayMenu() {
       }
     },
     {
-      label: '🚀 รันอัตโนมัติเมื่อเปิดเครื่อง (Start with Windows)',
+      label: isEn ? '🚀 Start Automatically with Windows' : '🚀 รันอัตโนมัติเมื่อเปิดเครื่อง (Start with Windows)',
       type: 'checkbox',
       checked: isAutoStart,
       click: (item) => {
@@ -711,7 +719,7 @@ function updateTrayMenu() {
     },
     { type: 'separator' },
     {
-      label: '❌ ออกจากโปรแกรม (Quit)',
+      label: isEn ? '❌ Quit SnapFlow' : '❌ ออกจากโปรแกรม (Quit)',
       click: () => {
         isQuitting = true;
         app.quit();
@@ -720,7 +728,7 @@ function updateTrayMenu() {
   ]);
 
   tray.setContextMenu(contextMenu);
-  tray.setToolTip(`SnapFlow (${cap}: แคปภาพ | ${tog}: เปิดโปรแกรม)`);
+  tray.setToolTip(isEn ? `SnapFlow (${cap}: Capture | ${tog}: Open Editor)` : `SnapFlow (${cap}: แคปภาพ | ${tog}: เปิดโปรแกรม)`);
 }
 
 // System Tray
@@ -755,10 +763,14 @@ function toggleMainWindow() {
       if (mainWindow.isFocused()) {
         mainWindow.hide();
       } else {
+        if (mainWindow.isMinimized()) mainWindow.restore();
+        if (!mainWindow.isMaximized()) mainWindow.maximize();
         mainWindow.show();
         mainWindow.focus();
       }
     } else {
+      if (mainWindow.isMinimized()) mainWindow.restore();
+      if (!mainWindow.isMaximized()) mainWindow.maximize();
       mainWindow.show();
       mainWindow.focus();
     }
@@ -893,6 +905,8 @@ async function captureQuickFullscreenDirect() {
       if (!mainWindow) {
         createWindow(false);
       } else {
+        if (mainWindow.isMinimized()) mainWindow.restore();
+        if (!mainWindow.isMaximized()) mainWindow.maximize();
         mainWindow.show();
         mainWindow.focus();
       }
@@ -992,11 +1006,75 @@ async function startDesktopSnipFlow(initialMode = 'all-in-one') {
 
 debugLog('Synchronous code reached before app.whenReady. app.isReady():', app.isReady());
 
+const appPrefsFile = path.join(app.getPath('userData'), 'app_prefs.json');
+function readAppPrefs() {
+  try {
+    if (fs.existsSync(appPrefsFile)) {
+      return JSON.parse(fs.readFileSync(appPrefsFile, 'utf8').replace(/^\uFEFF/, ''));
+    }
+  } catch (e) {}
+  return {};
+}
+function writeAppPrefs(patch) {
+  try {
+    const next = { ...readAppPrefs(), ...patch };
+    fs.writeFileSync(appPrefsFile, JSON.stringify(next, null, 2), 'utf8');
+    return next;
+  } catch (e) {
+    return patch;
+  }
+}
+function readAppLanguage() {
+  const lang = readAppPrefs().language;
+  return lang === 'en' ? 'en' : 'th';
+}
+
+function ensureDefaultAutoStartOnce() {
+  try {
+    const prefs = readAppPrefs();
+    if (!prefs.autoStartInitialized) {
+      const exeLower = (process.execPath || '').toLowerCase();
+      if (!exeLower.endsWith('\\electron.exe')) {
+        app.setLoginItemSettings({
+          openAtLogin: true,
+          openAsHidden: true,
+          path: process.execPath,
+          args: ['--hidden']
+        });
+        debugLog('Auto-start on Windows boot enabled automatically on first run.');
+      }
+      writeAppPrefs({ autoStartInitialized: true });
+    }
+  } catch (err) {
+    debugLog('ensureDefaultAutoStartOnce warning:', err);
+  }
+}
+
+ipcMain.handle('get-language', () => {
+  return readAppLanguage();
+});
+
+ipcMain.handle('set-language', (event, lang) => {
+  const clean = lang === 'en' ? 'en' : 'th';
+  writeAppPrefs({ language: clean });
+  updateTrayMenu();
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send('language-changed', clean);
+  }
+  if (widgetWindow && !widgetWindow.isDestroyed()) {
+    widgetWindow.webContents.send('language-changed', clean);
+  }
+  return clean;
+});
+
 async function onAppReady() {
   debugLog('onAppReady entered, isHiddenLaunch:', isHiddenLaunch);
   clearInterval(keepAliveTimer);
   try {
     ensureCapturesDir();
+    ensureDefaultAutoStartOnce();
+    // Ensure current version has a local rollback snapshot in background
+    setTimeout(() => { backupCurrentAppVersion().catch(() => {}); }, 2500);
     createTray();
     registerGlobalShortcuts();
     createWindow(isHiddenLaunch);
@@ -1222,10 +1300,12 @@ ipcMain.handle('finish-snip', async (event, croppedDataUrl) => {
     await writeImageToClipboard(croppedDataUrl);
   }
 
-  // Open & Focus the Snagit Editor
+  // Open & Focus the SnapFlow Editor (always maximized for maximum workspace!)
   if (!mainWindow) {
     createWindow();
   } else {
+    if (mainWindow.isMinimized()) mainWindow.restore();
+    if (!mainWindow.isMaximized()) mainWindow.maximize();
     mainWindow.show();
     mainWindow.focus();
   }
@@ -1462,6 +1542,15 @@ ipcMain.on('recorder-hud-action', (event, action) => {
   }
 });
 
+function toLocalIsoDate(ts) {
+  const d = new Date(ts);
+  if (isNaN(d.getTime())) return '';
+  const yyyy = d.getFullYear();
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  const dd = String(d.getDate()).padStart(2, '0');
+  return `${yyyy}-${mm}-${dd}`;
+}
+
 // IPC: Persistent Captures Library & History
 ipcMain.handle('get-captures-history', async () => {
   const metadata = readCapturesMetadata();
@@ -1472,11 +1561,17 @@ ipcMain.handle('get-captures-history', async () => {
     if (fs.existsSync(filePath)) {
       try {
         const fileBuf = await fs.promises.readFile(filePath);
+        const parsedTs = typeof item.timestamp === 'number'
+          ? item.timestamp
+          : (parseInt(item.id, 10) || (await fs.promises.stat(filePath)).mtimeMs || Date.now());
+        const isoDate = item.isoDate || toLocalIsoDate(parsedTs);
         items.push({
           id: item.id,
           filename: item.filename,
           time: item.time,
           date: item.date,
+          timestamp: parsedTs,
+          isoDate,
           dataUrl: `data:image/png;base64,${fileBuf.toString('base64')}`
         });
       } catch (e) {
@@ -1490,22 +1585,26 @@ ipcMain.handle('get-captures-history', async () => {
 ipcMain.handle('save-capture-to-history', async (event, dataUrl) => {
   try {
     ensureCapturesDir();
-    const id = Date.now().toString();
+    const now = new Date();
+    const ts = now.getTime();
+    const id = ts.toString();
     const filename = `capture_${id}.png`;
     const filePath = path.join(capturesDir, filename);
 
     const base64Data = dataUrl.replace(/^data:image\/\w+;base64,/, '');
     await fs.promises.writeFile(filePath, Buffer.from(base64Data, 'base64'));
 
-    const now = new Date();
     const timeStr = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
     const dateStr = now.toLocaleDateString();
+    const isoDate = toLocalIsoDate(ts);
 
     const record = {
       id,
       filename,
       time: timeStr,
-      date: dateStr
+      date: dateStr,
+      timestamp: ts,
+      isoDate
     };
 
     const metadata = readCapturesMetadata();
@@ -1517,6 +1616,8 @@ ipcMain.handle('save-capture-to-history', async (event, dataUrl) => {
       filename,
       time: timeStr,
       date: dateStr,
+      timestamp: ts,
+      isoDate,
       dataUrl
     };
   } catch (err) {
@@ -1687,9 +1788,10 @@ ipcMain.handle('write-file', async (event, { filePath, dataUrl, bufferArray }) =
 });
 
 // ==========================================================
-// IN-APP GITHUB HOT-PATCH AUTO-UPDATER (No Reinstall Needed!)
+// IN-APP GITHUB HOT-PATCH AUTO-UPDATER & VERSION ROLLBACK
 // ==========================================================
 const updateConfigFile = path.join(app.getPath('userData'), 'update_config.json');
+const versionBackupsDir = path.join(app.getPath('userData'), 'version_backups');
 const localVersionFile = path.join(__dirname, 'version.json');
 
 function readLocalVersionInfo() {
@@ -1723,7 +1825,7 @@ function readUpdateSettings() {
   } catch (e) {}
 
   return {
-    currentVersion: localVer.version || app.getVersion() || '1.2.0',
+    currentVersion: localVer.version || app.getVersion() || '1.2.1',
     repo: normalizeRepoSlug(saved.repo || localVer.repo || ''),
     branch: saved.branch || localVer.branch || 'main',
     autoUpdate: saved.autoUpdate !== undefined ? !!saved.autoUpdate : false
@@ -1737,7 +1839,7 @@ function writeUpdateSettings(cfg) {
     autoUpdate: !!cfg.autoUpdate
   };
   fs.writeFileSync(updateConfigFile, JSON.stringify(clean, null, 2), 'utf8');
-  return { ...clean, currentVersion: readLocalVersionInfo().version || '1.2.0' };
+  return { ...clean, currentVersion: readLocalVersionInfo().version || '1.2.1' };
 }
 
 function compareSemver(vA, vB) {
@@ -1750,12 +1852,151 @@ function compareSemver(vA, vB) {
   return 0;
 }
 
+async function backupCurrentAppVersion(force = false) {
+  try {
+    const info = readLocalVersionInfo();
+    const ver = String(info.version || app.getVersion() || '1.0.0').replace(/^v/i, '');
+    const destDir = path.join(versionBackupsDir, `v${ver}`);
+    if (!force && fs.existsSync(path.join(destDir, 'main.js'))) {
+      return destDir;
+    }
+    await fs.promises.mkdir(destDir, { recursive: true });
+    const filesToCopy = ['main.js', 'preload.js', 'package.json', 'version.json'];
+    for (const f of filesToCopy) {
+      const src = path.join(__dirname, f);
+      if (fs.existsSync(src)) {
+        await fs.promises.copyFile(src, path.join(destDir, f));
+      }
+    }
+    for (const dirName of ['src', 'assets']) {
+      const srcDir = path.join(__dirname, dirName);
+      if (fs.existsSync(srcDir)) {
+        await fs.promises.cp(srcDir, path.join(destDir, dirName), { recursive: true, force: true });
+      }
+    }
+    debugLog('Backed up SnapFlow version locally:', ver, '->', destDir);
+    return destDir;
+  } catch (err) {
+    debugLog('backupCurrentAppVersion warning:', err);
+    return null;
+  }
+}
+
+function listLocalBackups() {
+  const out = [];
+  try {
+    if (!fs.existsSync(versionBackupsDir)) return out;
+    const entries = fs.readdirSync(versionBackupsDir, { withFileTypes: true });
+    for (const ent of entries) {
+      if (!ent.isDirectory()) continue;
+      const dirPath = path.join(versionBackupsDir, ent.name);
+      if (!fs.existsSync(path.join(dirPath, 'main.js'))) continue;
+      let ver = ent.name.replace(/^v/i, '');
+      let releaseDate = '';
+      let changelog = [];
+      const verFile = path.join(dirPath, 'version.json');
+      if (fs.existsSync(verFile)) {
+        try {
+          const parsed = JSON.parse(fs.readFileSync(verFile, 'utf8').replace(/^\uFEFF/, ''));
+          if (parsed.version) ver = String(parsed.version).replace(/^v/i, '');
+          if (parsed.releaseDate) releaseDate = parsed.releaseDate;
+          if (Array.isArray(parsed.changelog)) changelog = parsed.changelog;
+        } catch (_) {}
+      }
+      out.push({
+        version: ver,
+        releaseDate,
+        changelog,
+        hasLocalBackup: true
+      });
+    }
+  } catch (err) {
+    debugLog('listLocalBackups error:', err);
+  }
+  return out;
+}
+
+function buildMergedVersionList(remoteData, fallbackZipPrefix, currentVersion) {
+  const map = new Map();
+  const upsert = (entry) => {
+    if (!entry || !entry.version) return;
+    const ver = String(entry.version).replace(/^v/i, '');
+    const prev = map.get(ver) || {
+      version: ver,
+      releaseDate: '',
+      changelog: [],
+      downloadUrl: '',
+      hasLocalBackup: false,
+      isCurrent: false
+    };
+    const normalizeNotes = (c) => Array.isArray(c) ? c : (typeof c === 'string' && c.trim() ? [c.trim()] : []);
+    const incomingNotes = normalizeNotes(entry.changelog);
+    map.set(ver, {
+      version: ver,
+      releaseDate: entry.releaseDate || prev.releaseDate || '',
+      changelog: incomingNotes.length > 0 ? incomingNotes : prev.changelog,
+      downloadUrl: entry.downloadUrl || prev.downloadUrl || '',
+      hasLocalBackup: !!(entry.hasLocalBackup || prev.hasLocalBackup),
+      isCurrent: compareSemver(ver, currentVersion) === 0
+    });
+  };
+
+  // 1. Local version.json history (useful offline)
+  const localInfo = readLocalVersionInfo();
+  if (Array.isArray(localInfo.versions)) {
+    for (const v of localInfo.versions) upsert(v);
+  }
+  upsert({
+    version: currentVersion,
+    releaseDate: localInfo.releaseDate || '',
+    changelog: Array.isArray(localInfo.changelog) ? localInfo.changelog : []
+  });
+
+  // 2. Local version backups on disk
+  for (const b of listLocalBackups()) {
+    upsert(b);
+  }
+
+  // 3. Remote GitHub version.json history & latest
+  if (remoteData) {
+    if (Array.isArray(remoteData.versions)) {
+      for (const v of remoteData.versions) {
+        const ver = String(v.version || '').replace(/^v/i, '');
+        const defaultUrl = fallbackZipPrefix ? `${fallbackZipPrefix}/v${ver}.zip` : '';
+        upsert({
+          ...v,
+          version: ver,
+          downloadUrl: v.downloadUrl || defaultUrl
+        });
+      }
+    }
+    if (remoteData.version) {
+      upsert({
+        version: remoteData.version,
+        releaseDate: remoteData.releaseDate || '',
+        changelog: Array.isArray(remoteData.changelog) ? remoteData.changelog : [],
+        downloadUrl: remoteData.downloadUrl || (fallbackZipPrefix ? `${fallbackZipPrefix}/app-update.zip` : '')
+      });
+    }
+  }
+
+  return Array.from(map.values()).sort((a, b) => compareSemver(b.version, a.version));
+}
+
 ipcMain.handle('get-update-settings', () => {
   return readUpdateSettings();
 });
 
 ipcMain.handle('save-update-settings', (event, cfg) => {
   return writeUpdateSettings(cfg || {});
+});
+
+ipcMain.handle('get-version-history', () => {
+  const settings = readUpdateSettings();
+  return {
+    currentVersion: settings.currentVersion,
+    versions: buildMergedVersionList(null, '', settings.currentVersion)
+  };
 });
 
 ipcMain.handle('check-for-update', async () => {
@@ -1765,30 +2006,35 @@ ipcMain.handle('check-for-update', async () => {
       configured: false,
       hasUpdate: false,
       currentVersion: settings.currentVersion,
-      repo: ''
+      repo: '',
+      versions: buildMergedVersionList(null, '', settings.currentVersion)
     };
   }
 
   const ts = Date.now();
   const candidateUrls = [
     {
-      versionUrl: `https://raw.githubusercontent.com/${settings.repo}/${settings.branch}/apps/snagit-studio/version.json?t=${ts}`,
-      defaultZipUrl: `https://raw.githubusercontent.com/${settings.repo}/${settings.branch}/apps/snagit-studio/releases/app-update.zip`
+      versionUrl: `https://raw.githubusercontent.com/${settings.repo}/${settings.branch}/version.json?t=${ts}`,
+      releasesPrefix: `https://raw.githubusercontent.com/${settings.repo}/${settings.branch}/releases`,
+      defaultZipUrl: `https://raw.githubusercontent.com/${settings.repo}/${settings.branch}/releases/app-update.zip`
     },
     {
-      versionUrl: `https://raw.githubusercontent.com/${settings.repo}/${settings.branch}/version.json?t=${ts}`,
-      defaultZipUrl: `https://raw.githubusercontent.com/${settings.repo}/${settings.branch}/releases/app-update.zip`
+      versionUrl: `https://raw.githubusercontent.com/${settings.repo}/${settings.branch}/apps/snagit-studio/version.json?t=${ts}`,
+      releasesPrefix: `https://raw.githubusercontent.com/${settings.repo}/${settings.branch}/apps/snagit-studio/releases`,
+      defaultZipUrl: `https://raw.githubusercontent.com/${settings.repo}/${settings.branch}/apps/snagit-studio/releases/app-update.zip`
     }
   ];
 
   try {
     let remoteData = null;
     let fallbackZip = '';
+    let releasesPrefix = '';
     for (const c of candidateUrls) {
       const resp = await fetch(c.versionUrl, { cache: 'no-store' });
       if (resp.ok) {
         remoteData = await resp.json();
         fallbackZip = c.defaultZipUrl;
+        releasesPrefix = c.releasesPrefix;
         break;
       }
     }
@@ -1799,11 +2045,13 @@ ipcMain.handle('check-for-update', async () => {
         hasUpdate: false,
         currentVersion: settings.currentVersion,
         repo: settings.repo,
+        versions: buildMergedVersionList(null, '', settings.currentVersion),
         error: 'ไม่พบไฟล์ version.json บน GitHub Repository ที่ระบุ (ตรวจสอบว่า Push ขึ้น GitHub และตั้งเป็น Public แล้ว)'
       };
     }
 
     const hasUpdate = compareSemver(remoteData.version, settings.currentVersion) > 0;
+    const versions = buildMergedVersionList(remoteData, releasesPrefix, settings.currentVersion);
     return {
       configured: true,
       hasUpdate,
@@ -1812,6 +2060,7 @@ ipcMain.handle('check-for-update', async () => {
       releaseDate: remoteData.releaseDate || '',
       changelog: Array.isArray(remoteData.changelog) ? remoteData.changelog : [],
       downloadUrl: remoteData.downloadUrl || fallbackZip,
+      versions,
       repo: settings.repo,
       autoUpdate: settings.autoUpdate
     };
@@ -1821,17 +2070,51 @@ ipcMain.handle('check-for-update', async () => {
       hasUpdate: false,
       currentVersion: settings.currentVersion,
       repo: settings.repo,
+      versions: buildMergedVersionList(null, '', settings.currentVersion),
       error: 'เชื่อมต่อ GitHub ไม่สำเร็จ: ' + err.message
     };
   }
 });
 
-ipcMain.handle('apply-app-update', async (event, downloadUrl) => {
+ipcMain.handle('apply-app-update', async (event, payload) => {
   try {
-    if (!downloadUrl) throw new Error('ไม่มีลิงก์ไฟล์อัปเดต (downloadUrl)');
+    const opts = (typeof payload === 'string')
+      ? { downloadUrl: payload }
+      : (payload || {});
+    const targetVer = opts.version ? String(opts.version).replace(/^v/i, '') : '';
+    const downloadUrl = opts.downloadUrl || '';
+    const localBackupPath = targetVer ? path.join(versionBackupsDir, `v${targetVer}`) : '';
+
+    // Always backup current version first so user can safely roll back anytime!
+    await backupCurrentAppVersion(true);
+
+    // Case 1: Instant local backup rollback/switch (works even offline!)
+    if (localBackupPath && fs.existsSync(path.join(localBackupPath, 'main.js')) && (opts.useLocalBackup || !downloadUrl)) {
+      debugLog('Restoring SnapFlow from local version backup:', localBackupPath);
+      await fs.promises.cp(localBackupPath, __dirname, { recursive: true, force: true });
+      isQuitting = true;
+      stopWinScrollHelper();
+      app.relaunch();
+      app.exit(0);
+      return { success: true, restoredFromBackup: true };
+    }
+
+    if (!downloadUrl) {
+      throw new Error('ไม่มีลิงก์ไฟล์แพ็กเกจหรือไฟล์สำรองในเครื่องสำหรับเวอร์ชันนี้');
+    }
 
     const resp = await fetch(downloadUrl, { cache: 'no-store' });
     if (!resp.ok) {
+      // Fallback to local backup if remote download returned 404
+      if (localBackupPath && fs.existsSync(path.join(localBackupPath, 'main.js'))) {
+        debugLog('Remote zip unavailable, falling back to local backup:', localBackupPath);
+        await fs.promises.cp(localBackupPath, __dirname, { recursive: true, force: true });
+        isQuitting = true;
+        stopWinScrollHelper();
+        app.relaunch();
+        app.exit(0);
+        return { success: true, restoredFromBackup: true };
+      }
       throw new Error(`ดาวน์โหลดแพ็กเกจอัปเดตไม่สำเร็จ (HTTP ${resp.status})`);
     }
 
@@ -1862,7 +2145,7 @@ ipcMain.handle('apply-app-update', async (event, downloadUrl) => {
     // Verify package integrity before overwriting __dirname
     const checkMain = path.join(extractDir, 'main.js');
     if (!fs.existsSync(checkMain)) {
-      throw new Error('โครงสร้างไฟล์ app-update.zip ไม่ถูกต้อง (ไม่พบ main.js)');
+      throw new Error('โครงสร้างไฟล์แพ็กเกจอัปเดตไม่ถูกต้อง (ไม่พบ main.js)');
     }
 
     // Copy extracted update into current app directory (resources/app)

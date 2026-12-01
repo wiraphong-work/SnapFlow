@@ -90,9 +90,17 @@ contextBridge.exposeInMainWorld('snagitAPI', {
   saveFileDialog: (options) => ipcRenderer.invoke('save-file-dialog', options),
   writeFile: (options) => ipcRenderer.invoke('write-file', options),
 
-  // In-App GitHub Hot-Patch Auto-Updater
+  // Language (TH / EN)
+  getLanguage: () => ipcRenderer.invoke('get-language'),
+  setLanguage: (lang) => ipcRenderer.invoke('set-language', lang),
+  onLanguageChanged: (callback) => {
+    ipcRenderer.on('language-changed', (event, lang) => callback(lang));
+  },
+
+  // In-App GitHub Hot-Patch Auto-Updater & Version Rollback
   getUpdateSettings: () => ipcRenderer.invoke('get-update-settings'),
   saveUpdateSettings: (cfg) => ipcRenderer.invoke('save-update-settings', cfg),
+  getVersionHistory: () => ipcRenderer.invoke('get-version-history'),
   checkForUpdate: () => ipcRenderer.invoke('check-for-update'),
-  applyAppUpdate: (downloadUrl) => ipcRenderer.invoke('apply-app-update', downloadUrl)
+  applyAppUpdate: (payload) => ipcRenderer.invoke('apply-app-update', payload)
 });

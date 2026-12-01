@@ -1,13 +1,32 @@
 {
-    "version":  "1.2.1",
-    "releaseDate":  "2026-12-01",
-    "repo":  "wiraphong-work/SnapFlow",
-    "branch":  "main",
-    "changelog":  [
-                      "Rebrand to SnapFlow v1.2.1 \u0026 GitHub Auto-Update ready",
-                      "รีแบรนด์โปรแกรมเป็น SnapFlow พร้อมเชื่อมต่อระบบ Auto-Update ผ่าน GitHub (wiraphong-work/SnapFlow)",
-                      "ปรับโหมดแคปภาพให้ลากแล้วปล่อยบันทึกและคัดลอกลงคลิปบอร์ดทันที พร้อมลูกศรเลื่อน ↓ → เรืองแสง",
-                      "เพิ่มระบบขยายและหดกรอบภาพอัตโนมัติ (Smart Auto-Shrink Canvas) และปุ่มพอดีภาพตัดขอบขาว",
-                      "เพิ่มติ่งลัดขอบจอธีมสว่างและแถบควบคุมอัดวิดีโอลอยตัวที่ไม่ติดเข้าไปในคลิป"
-                  ]
+  "version": "1.2.3",
+  "releaseDate": "2026-12-01",
+  "repo": "wiraphong-work/SnapFlow",
+  "branch": "main",
+  "changelog": [
+    "รองรับ 2 ภาษา ไทย / English (🌐 TH/EN) ครบทั้งหน้า Editor, Quick Bar และ System Tray",
+    "ชี้เมาส์บนสัญลักษณ์แล้วลากขยับหรือปรับขนาดได้ทันทีโดยไม่ต้องสลับไปโหมด Select + ปรับ Arrow ได้ถึง 50px",
+    "Callout ลูกศรคมขนาดสมดุลพร้อมกล่อง 150px และ Text ไร้กรอบไร้ขอบขาวสะอาดตา",
+    "แถบ History แสดง 30 รูปล่าสุด + หน้าคลังรูปทั้งหมดแบบ Grid พร้อมตัวกรองช่วงวันที่",
+    "คีย์ลัดเครื่องมือและ Ctrl+Z / Ctrl+Y ใช้งานได้ทั้งคีย์บอร์ดไทยและอังกฤษ + ขยายหน้าต่างเต็มจออัตโนมัติ",
+    "แจ้งเตือนอัปเดตอัตโนมัติเมื่อเปิดโปรแกรม พร้อมระบบย้อนกลับเวอร์ชัน (Version Rollback)"
+  ],
+  "versions": [
+    {
+      "version": "1.2.3",
+      "releaseDate": "2026-12-01",
+      "changelog": [
+        "รองรับ 2 ภาษา (TH/EN), ชี้แล้วลากขยับสัญลักษณ์ได้ทันที, Callout ลูกศรคม + Text ไร้กรอบ, คลังภาพ Grid + กรองวันที่, Ctrl+Z/Y ทุกภาษา, Auto-Update + Rollback"
+      ],
+      "downloadUrl": "https://raw.githubusercontent.com/wiraphong-work/SnapFlow/main/releases/v1.2.3.zip"
+    },
+    {
+      "version": "1.2.1",
+      "releaseDate": "2026-12-01",
+      "changelog": [
+        "SnapFlow v1.2.1 — รีแบรนด์เป็น SnapFlow พร้อมลากปล่อยเซฟทันที, Auto-Scroll, Panoramic และ GitHub Auto-Update"
+      ],
+      "downloadUrl": "https://raw.githubusercontent.com/wiraphong-work/SnapFlow/main/releases/v1.2.1.zip"
+    }
+  ]
 }

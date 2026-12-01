@@ -391,8 +391,8 @@
 </head>
 <body class="edge-top">
   <div id="widget-root">
-    <!-- Tiny Edge Tab ("ติ่งขอบจอ" ธีมสว่าง) -->
-    <div class="edge-tab" id="edge-tab" title="ชี้เมาส์เพื่อเปิดเมนูแคปด่วน SnapFlow Quick (ลากเพื่อย้ายตำแหน่งได้)">
+    <!-- Floating Quick Bar Edge Handle -->
+    <div class="edge-tab" id="edge-tab" title="ชี้เมาส์เพื่อเปิดแถบเมนูด่วน SnapFlow Quick Bar (ลากเพื่อย้ายตำแหน่งได้)">
       <span class="tab-red-dot"></span>
       <span class="tab-label">SnapFlow</span>
       <div class="tab-grip">
@@ -403,63 +403,63 @@
     <!-- Hover Slide-Out Dropdown Menu -->
     <div class="oneclick-drawer" id="oneclick-drawer">
       <div class="drawer-top">
-        <div class="drag-pill" id="drag-handle" title="คลิกค้างแล้วลากเพื่อย้ายตำแหน่งติ่งไปไว้ขอบบน ซ้าย หรือขวาของจอ">
+        <div class="drag-pill" id="drag-handle" title="คลิกค้างแล้วลากเพื่อย้ายตำแหน่งแถบเมนูด่วนไปไว้ขอบบน ซ้าย หรือขวาของจอ">
           <span>⠿</span>
-          <span>SnapFlow Quick</span>
+          <span>SnapFlow Quick Bar</span>
         </div>
-        <button class="btn-red-capture" data-action="capture-all" title="เปิดโหมดแคปหน้าจอพร้อมลูกศรเลื่อน">
+        <button class="btn-red-capture" data-action="capture-all" id="w-btn-capture" title="เปิดโหมดแคปหน้าจอพร้อมลูกศรเลื่อน">
           <span class="red-lens"></span>
-          <span>Capture</span>
+          <span id="w-lbl-capture">Capture</span>
         </button>
       </div>
 
-      <div class="tools-section-label">โหมดแคปหน้าจอ & ต่อภาพ (Scroll / Merge)</div>
+      <div class="tools-section-label" id="w-sec-label">โหมดแคปหน้าจอ & ต่อภาพ (Scroll / Merge)</div>
       <div class="tool-list">
         <button class="w-item highlight-pano" data-action="capture-panoramic">
           <div class="w-icon yellow">↔️</div>
           <div class="w-text">
-            <div class="w-title">Panoramic เลื่อนแคปเอง <span class="badge-pano">MERGE</span></div>
-            <div class="w-sub">ค่อยๆ เลื่อนลง หรือซ้าย-ขวา แล้วรวมรูปอัตโนมัติ</div>
+            <div class="w-title"><span id="w-t-pano">Panoramic เลื่อนแคปเอง</span> <span class="badge-pano">MERGE</span></div>
+            <div class="w-sub" id="w-s-pano">ค่อยๆ เลื่อนลง หรือซ้าย-ขวา แล้วรวมรูปอัตโนมัติ</div>
           </div>
         </button>
 
         <button class="w-item" data-action="capture-scroll-down">
           <div class="w-icon yellow">⬇️</div>
           <div class="w-text">
-            <div class="w-title">แคปเลื่อนลงอัตโนมัติ (↓)</div>
-            <div class="w-sub">ไหลเลื่อนหน้าจอลงแบบนุ่มนวลแล้ว Merge ภาพ</div>
+            <div class="w-title" id="w-t-sdown">แคปเลื่อนลงอัตโนมัติ (↓)</div>
+            <div class="w-sub" id="w-s-sdown">ไหลเลื่อนหน้าจอลงแบบนุ่มนวลแล้ว Merge ภาพ</div>
           </div>
         </button>
 
         <button class="w-item" data-action="capture-scroll-right">
           <div class="w-icon yellow">➡️</div>
           <div class="w-text">
-            <div class="w-title">แคปเลื่อนขวาอัตโนมัติ (→)</div>
-            <div class="w-sub">ไหลเลื่อนหน้าจอไปขวาและต่อภาพแนวนอน</div>
+            <div class="w-title" id="w-t-sright">แคปเลื่อนขวาอัตโนมัติ (→)</div>
+            <div class="w-sub" id="w-s-sright">ไหลเลื่อนหน้าจอไปขวาและต่อภาพแนวนอน</div>
           </div>
         </button>
 
         <button class="w-item" data-action="capture-all">
           <div class="w-icon blue">🎯</div>
           <div class="w-text">
-            <div class="w-title">ลากคลุมพื้นที่ + ลูกศร (All-in-One)</div>
-            <div class="w-sub">เลือกพื้นที่อิสระ หรือกดลูกศรที่ขอบกรอบ</div>
+            <div class="w-title" id="w-t-all">ลากคลุมพื้นที่ + ลูกศร (All-in-One)</div>
+            <div class="w-sub" id="w-s-all">เลือกพื้นที่อิสระ หรือกดลูกศรที่ขอบกรอบ</div>
           </div>
         </button>
 
         <button class="w-item" data-action="capture-fullscreen">
           <div class="w-icon blue">🖥️</div>
           <div class="w-text">
-            <div class="w-title">แคปเต็มหน้าจอทันที</div>
-            <div class="w-sub">จับภาพทั้งหน้าจอในคลิกเดียว</div>
+            <div class="w-title" id="w-t-full">แคปเต็มหน้าจอทันที</div>
+            <div class="w-sub" id="w-s-full">จับภาพทั้งหน้าจอในคลิกเดียว</div>
           </div>
         </button>
 
         <button class="w-item" data-action="record-video">
           <div class="w-icon red">🎥</div>
           <div class="w-text">
-            <div class="w-title">อัดวิดีโอหน้าจอ (Record Video)</div>
-            <div class="w-sub">บันทึกวิดีโอหน้าจอพร้อมเสียงไมค์</div>
+            <div class="w-title" id="w-t-rec">อัดวิดีโอหน้าจอ (Record Video)</div>
+            <div class="w-sub" id="w-s-rec">บันทึกวิดีโอหน้าจอพร้อมเสียงไมค์</div>
           </div>
         </button>
       </div>
@@ -467,14 +467,82 @@
       <div class="drawer-divider"></div>
 
       <div class="drawer-footer">
-        <button class="btn-footer-mini" data-action="open-editor">🖼️ เปิด Editor</button>
-        <button class="btn-footer-mini" data-action="open-combiner">🧩 รวมภาพ</button>
-        <button class="btn-footer-mini" data-action="hide-widget" title="ซ่อนติ่งขอบจอ (เปิดใหม่ได้ในหน้าโปรแกรม)">🙈 ซ่อนติ่ง</button>
+        <button class="btn-footer-mini" data-action="open-editor" id="w-f-editor">🖼️ เปิด Editor</button>
+        <button class="btn-footer-mini" data-action="open-combiner" id="w-f-combine">🧩 รวมภาพ</button>
+        <button class="btn-footer-mini" data-action="hide-widget" id="w-f-hide" title="ซ่อนแถบเมนูด่วน (เปิดใหม่ได้ในหน้าโปรแกรม)">🙈 ซ่อนแถบ</button>
       </div>
     </div>
   </div>
 
   <script>
+    const WIDGET_I18N = {
+      th: {
+        secLabel: 'โหมดแคปหน้าจอ & ต่อภาพ (Scroll / Merge)',
+        tPano: 'Panoramic เลื่อนแคปเอง',
+        sPano: 'ค่อยๆ เลื่อนลง หรือซ้าย-ขวา แล้วรวมรูปอัตโนมัติ',
+        tSdown: 'แคปเลื่อนลงอัตโนมัติ (↓)',
+        sSdown: 'ไหลเลื่อนหน้าจอลงแบบนุ่มนวลแล้ว Merge ภาพ',
+        tSright: 'แคปเลื่อนขวาอัตโนมัติ (→)',
+        sSright: 'ไหลเลื่อนหน้าจอไปขวาและต่อภาพแนวนอน',
+        tAll: 'ลากคลุมพื้นที่ + ลูกศร (All-in-One)',
+        sAll: 'เลือกพื้นที่อิสระ หรือกดลูกศรที่ขอบกรอบ',
+        tFull: 'แคปเต็มหน้าจอทันที',
+        sFull: 'จับภาพทั้งหน้าจอในคลิกเดียว',
+        tRec: 'อัดวิดีโอหน้าจอ (Record Video)',
+        sRec: 'บันทึกวิดีโอหน้าจอพร้อมเสียงไมค์',
+        fEditor: '🖼️ เปิด Editor',
+        fCombine: '🧩 รวมภาพ',
+        fHide: '🙈 ซ่อนแถบ',
+        tabTitle: 'ชี้เมาส์เพื่อเปิดแถบเมนูด่วน SnapFlow Quick Bar (ลากเพื่อย้ายตำแหน่งได้)',
+        dragTitle: 'คลิกค้างแล้วลากเพื่อย้ายตำแหน่งแถบเมนูด่วนไปไว้ขอบบน ซ้าย หรือขวาของจอ'
+      },
+      en: {
+        secLabel: 'CAPTURE & SCROLL STITCH MODES',
+        tPano: 'Panoramic Manual Scroll',
+        sPano: 'Scroll freely down or sideways to stitch automatically',
+        tSdown: 'Auto-Scroll Down (↓)',
+        sSdown: 'Smoothly scroll downward and merge into one long image',
+        tSright: 'Auto-Scroll Right (→)',
+        sSright: 'Smoothly scroll right to capture wide tables',
+        tAll: 'All-in-One Region + Scroll',
+        sAll: 'Drag to capture instantly or click scroll arrows',
+        tFull: 'Instant Fullscreen',
+        sFull: 'Capture the entire screen in one click',
+        tRec: 'Record Screen Video',
+        sRec: 'Record screen video with microphone audio',
+        fEditor: '🖼️ Editor',
+        fCombine: '🧩 Combine',
+        fHide: '🙈 Hide Bar',
+        tabTitle: 'Hover to open SnapFlow Quick Bar (drag to dock on top, left, or right edge)',
+        dragTitle: 'Drag to dock Quick Bar on top, left, or right screen edge'
+      }
+    };
+
+    function applyWidgetLang(lang) {
+      const d = WIDGET_I18N[lang === 'en' ? 'en' : 'th'];
+      const set = (id, text) => { const el = document.getElementById(id); if (el) el.textContent = text; };
+      set('w-sec-label', d.secLabel);
+      set('w-t-pano', d.tPano);
+      set('w-s-pano', d.sPano);
+      set('w-t-sdown', d.tSdown);
+      set('w-s-sdown', d.sSdown);
+      set('w-t-sright', d.tSright);
+      set('w-s-sright', d.sSright);
+      set('w-t-all', d.tAll);
+      set('w-s-all', d.sAll);
+      set('w-t-full', d.tFull);
+      set('w-s-full', d.sFull);
+      set('w-t-rec', d.tRec);
+      set('w-s-rec', d.sRec);
+      set('w-f-editor', d.fEditor);
+      set('w-f-combine', d.fCombine);
+      set('w-f-hide', d.fHide);
+      const t = document.getElementById('edge-tab');
+      if (t) t.title = d.tabTitle;
+      const dh = document.getElementById('drag-handle');
+      if (dh) dh.title = d.dragTitle;
+    }
+
     const root = document.getElementById('widget-root');
     const tab = document.getElementById('edge-tab');
     const drawer = document.getElementById('oneclick-drawer');
@@ -495,6 +563,12 @@
       }
       if (window.snagitAPI.onWidgetEdgeChanged) {
         window.snagitAPI.onWidgetEdgeChanged(applyEdgeClass);
+      }
+      if (window.snagitAPI.getLanguage) {
+        window.snagitAPI.getLanguage().then(applyWidgetLang).catch(() => {});
+      }
+      if (window.snagitAPI.onLanguageChanged) {
+        window.snagitAPI.onLanguageChanged(applyWidgetLang);
       }
     }
 

@@ -30,7 +30,7 @@ class SnagitEditor {
     this.stepNumber = 1;
     this.blurType = 'pixelate';
     this.blurRadius = 14;
-    this.fontSize = 26;
+    this.fontSize = 18;
     this.magnifyScale = 2.0;
     this.magnifyShape = 'circle';
     this.cutoutStyle = 'torn';
@@ -166,13 +166,14 @@ class SnagitEditor {
     }
   }
 
-  // Get raw clean background image data URL
+  // Get raw clean background image data URL (prefer original unpadded coreImage so auto-shrink never bakes white margins)
   getBaseImageDataUrl() {
-    if (!this.bgImage) return null;
-    if (this.bgImage instanceof HTMLCanvasElement) {
-      return this.bgImage.toDataURL('image/png');
+    const srcImg = (!this.isPlainBackdrop && this.coreImage) ? this.coreImage : this.bgImage;
+    if (!srcImg) return null;
+    if (srcImg instanceof HTMLCanvasElement) {
+      return srcImg.toDataURL('image/png');
     }
-    return this.bgImage.src || null;
+    return srcImg.src || null;
   }
 
   // Fast thumbnail export without mutating autoExpand
@@ -330,21 +331,24 @@ class SnagitEditor {
       ctx.fillText(`✂️ ตัดพื้นที่ ${Math.round(h)}px ทิ้งแล้วประกบภาพ`, this.canvas.width / 2, minY + h / 2);
     } else if (this.activeTool === 'callout') {
       const dist = Math.hypot(this.currentX - this.startX, this.currentY - this.startY);
-      const bubbleW = 190;
-      const bubbleH = 75;
+      const fs = this.fontSize || 18;
+      const bubbleW = Math.max(150, Math.round(fs * 8.0));
+      const bubbleH = Math.max(42, Math.round(fs * 2.3));
       let bx, by;
       if (dist < 15) {
-        bx = this.startX - 30;
-        by = this.startY - bubbleH - 25;
+        bx = Math.max(10, Math.min(this.canvas.width - bubbleW - 10, this.startX - Math.round(bubbleW * 0.25)));
+        by = Math.max(10, this.startY - bubbleH - 46);
       } else {
         bx = this.currentX - (bubbleW / 2);
         by = this.currentY - (bubbleH / 2);
       }
-      const tempCallout = new CalloutAnnotation(bx, by, bubbleW, bubbleH, 'ข้อความอธิบาย...', {
+      const isEn = window.SnapFlowI18n && window.SnapFlowI18n.getLang() === 'en';
+      const tempCallout = new CalloutAnnotation(bx, by, bubbleW, bubbleH, isEn ? 'Type text...' : 'ข้อความอธิบาย', {
         color: this.color,
+        strokeWidth: this.strokeWidth,
         tailX: this.startX,
         tailY: this.startY,
-        fontSize: this.fontSize
+        fontSize: fs
       });
       tempCallout.draw(ctx);
     }
@@ -444,25 +448,42 @@ class SnagitEditor {
     }, { passive: false });
 
     window.addEventListener('keydown', (e) => {
+      const tag = document.activeElement ? document.activeElement.tagName : '';
+      const isTyping = ['INPUT', 'TEXTAREA', 'SELECT'].includes(tag);
+      const hasOpenModal = Array.from(document.querySelectorAll('.modal-backdrop')).some(
+        m => m && m.style.display && m.style.display !== 'none'
+      );
+
       // Delete selected
       if (e.key === 'Delete' || e.key === 'Backspace') {
-        if (this.selectedAnnotation && document.activeElement.tagName !== 'INPUT' && document.activeElement.tagName !== 'TEXTAREA') {
+        if (this.selectedAnnotation && !isTyping && !hasOpenModal) {
           this.deleteSelected();
           e.preventDefault();
         }
       }
-      // Undo: Ctrl+Z
-      if (e.ctrlKey && e.key.toLowerCase() === 'z') {
-        this.undo();
-        e.preventDefault();
+
+      // Undo (Ctrl+Z) & Redo (Ctrl+Y / Ctrl+Shift+Z) — works on BOTH English and Thai keyboards via e.code!
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && !isTyping && !hasOpenModal) {
+        const keyLower = (e.key || '').toLowerCase();
+        const code = e.code || '';
+        if (code === 'KeyZ' || keyLower === 'z') {
+          e.preventDefault();
+          if (e.shiftKey) {
+            this.redo();
+          } else {
+            this.undo();
+          }
+          return;
+        }
+        if ((code === 'KeyY' || keyLower === 'y') && !e.shiftKey) {
+          e.preventDefault();
+          this.redo();
+          return;
+        }
       }
-      // Redo: Ctrl+Y
-      if (e.ctrlKey && e.key.toLowerCase() === 'y') {
-        this.redo();
-        e.preventDefault();
-      }
+
       // Esc: Deselect
-      if (e.key === 'Escape') {
+      if (e.key === 'Escape' && !isTyping && !hasOpenModal) {
         this.deselectAll();
         this.render();
       }
@@ -491,9 +512,12 @@ class SnagitEditor {
     this.currentX = x;
     this.currentY = y;
 
-    // 1. SELECT TOOL (Move, Drag, and Handle Resize)
-    if (this.activeTool === 'select') {
-      // First check if user clicked on a resize handle of the currently selected annotation
+    // 1. DIRECT INTERACT & SELECT TOOL:
+    // Allow grabbing/moving/resizing any existing symbol directly without switching to Select tool!
+    // (Skip direct-grab on freehand Pen/Highlighter/Crop/Cutout so drawing over shapes works naturally)
+    const allowDirectGrab = !['pen', 'highlighter', 'crop', 'cutout'].includes(this.activeTool);
+    if (this.activeTool === 'select' || allowDirectGrab) {
+      // First check if user clicked on a resize / endpoint / tail handle of the currently selected annotation
       if (this.selectedAnnotation && typeof this.selectedAnnotation.getResizeHandle === 'function') {
         const handle = this.selectedAnnotation.getResizeHandle(x, y);
         if (handle) {
@@ -503,28 +527,28 @@ class SnagitEditor {
         }
       }
 
-      let hit = this.findHitAnnotation(x, y);
-      if (!hit && this.bgImage && !this.annotations.some(a => a.type === 'image_layer' && a.isBaseLayer)) {
-        // If user clicked inside the base image area with select tool, promote base image to layer so it can be moved/resized!
-        const w = this.bgImage.naturalWidth || this.bgImage.width || this.canvas.width;
-        const h = this.bgImage.naturalHeight || this.bgImage.height || this.canvas.height;
-        if (x >= 0 && x <= w && y >= 0 && y <= h) {
-          hit = this.promoteBgImageToLayer();
-        }
-      }
+      // When using a drawing tool, ignore background image_layer so user can still draw symbols ON TOP of pasted layers
+      let hit = this.findHitAnnotation(x, y, this.activeTool !== 'select');
 
-      this.deselectAll();
       if (hit) {
+        this.deselectAll();
         hit.selected = true;
         this.selectedAnnotation = hit;
         this.isDraggingSelected = true;
         if (typeof hit.getResizeHandle === 'function') {
           this.activeResizeHandle = hit.getResizeHandle(x, y);
         }
+        this.render();
+        this.updateSelectionUI();
+        return;
       }
-      this.render();
-      this.updateSelectionUI();
-      return;
+
+      if (this.activeTool === 'select') {
+        this.deselectAll();
+        this.render();
+        this.updateSelectionUI();
+        return;
+      }
     }
 
     // 2. STEP TOOL (Click to place numbered badge)
@@ -536,12 +560,13 @@ class SnagitEditor {
       this.annotations.push(step);
       this.stepNumber++;
       this.updateStepUI();
+      this.syncCanvasToContentBounds(20);
       this.saveState();
       this.render();
       return;
     }
 
-    // 3. CALLOUT TOOL (Click or Drag to place Snagit Callout bubble)
+    // 3. CALLOUT TOOL (Click or Drag to place Callout box with arrow pointer)
     if (this.activeTool === 'callout') {
       this.isDrawing = true;
       this.startX = x;
@@ -569,7 +594,10 @@ class SnagitEditor {
         document.querySelectorAll('.tool-btn').forEach(b => b.classList.remove('active'));
         selBtn.classList.add('active');
       }
+      const toolSelect = document.getElementById('select-active-tool');
+      if (toolSelect) toolSelect.value = 'select';
 
+      this.syncCanvasToContentBounds(20);
       this.saveState();
       this.render();
       this.updateSelectionUI();
@@ -612,28 +640,37 @@ class SnagitEditor {
       return;
     }
 
-    // Cursor feedback for resize handles vs move
-    if (this.activeTool === 'select' && this.selectedAnnotation && !this.isDrawing) {
-      if (typeof this.selectedAnnotation.getResizeHandle === 'function') {
+    // Cursor feedback for resize handles & direct hover-to-move over any existing symbol
+    if (!this.isDrawing) {
+      const allowDirectGrab = !['pen', 'highlighter', 'crop', 'cutout'].includes(this.activeTool);
+      const defaultCursor = this.activeTool === 'select' ? 'default' : 'crosshair';
+      let nextCursor = defaultCursor;
+
+      if ((this.activeTool === 'select' || allowDirectGrab) && this.selectedAnnotation && typeof this.selectedAnnotation.getResizeHandle === 'function') {
         const handle = this.selectedAnnotation.getResizeHandle(x, y);
-        if (handle === 'tail') {
-          this.canvas.style.cursor = 'crosshair';
+        if (handle === 'tail' || handle === 'start' || handle === 'end') {
+          nextCursor = 'grab';
         } else if (handle === 'tl' || handle === 'br') {
-          this.canvas.style.cursor = 'nwse-resize';
+          nextCursor = 'nwse-resize';
         } else if (handle === 'tr' || handle === 'bl') {
-          this.canvas.style.cursor = 'nesw-resize';
+          nextCursor = 'nesw-resize';
         } else if (handle === 't' || handle === 'b') {
-          this.canvas.style.cursor = 'ns-resize';
+          nextCursor = 'ns-resize';
         } else if (handle === 'l' || handle === 'r') {
-          this.canvas.style.cursor = 'ew-resize';
+          nextCursor = 'ew-resize';
         } else if (handle === 'rot') {
-          this.canvas.style.cursor = 'grab';
-        } else if (this.selectedAnnotation.hitTest(x, y)) {
-          this.canvas.style.cursor = 'move';
-        } else {
-          this.canvas.style.cursor = 'default';
+          nextCursor = 'grab';
         }
       }
+
+      if (nextCursor === defaultCursor && (this.activeTool === 'select' || allowDirectGrab)) {
+        const hoverHit = this.findHitAnnotation(x, y, this.activeTool !== 'select');
+        if (hoverHit) {
+          nextCursor = 'move';
+        }
+      }
+
+      this.canvas.style.cursor = nextCursor;
     }
 
     // Drawing in progress
@@ -677,17 +714,27 @@ class SnagitEditor {
     if (this.activeTool === 'arrow') {
       const dist = Math.hypot(this.currentX - this.startX, this.currentY - this.startY);
       if (dist > 10) {
-        this.annotations.push(new ArrowAnnotation(this.startX, this.startY, this.currentX, this.currentY, opts));
+        const arrow = new ArrowAnnotation(this.startX, this.startY, this.currentX, this.currentY, opts);
+        this.deselectAll();
+        arrow.selected = true;
+        this.selectedAnnotation = arrow;
+        this.annotations.push(arrow);
         this.syncCanvasToContentBounds(24);
         this.saveState();
+        this.updateSelectionUI();
       }
     } else if (this.activeTool === 'rect') {
       const w = this.currentX - this.startX;
       const h = this.currentY - this.startY;
       if (Math.abs(w) > 5 && Math.abs(h) > 5) {
-        this.annotations.push(new RectAnnotation(this.startX, this.startY, w, h, opts));
+        const rect = new RectAnnotation(this.startX, this.startY, w, h, opts);
+        this.deselectAll();
+        rect.selected = true;
+        this.selectedAnnotation = rect;
+        this.annotations.push(rect);
         this.syncCanvasToContentBounds(24);
         this.saveState();
+        this.updateSelectionUI();
       }
     } else if (this.activeTool === 'ellipse') {
       const rx = (this.currentX - this.startX) / 2;
@@ -695,9 +742,14 @@ class SnagitEditor {
       const cx = this.startX + rx;
       const cy = this.startY + ry;
       if (Math.abs(rx) > 5 && Math.abs(ry) > 5) {
-        this.annotations.push(new EllipseAnnotation(cx, cy, rx, ry, opts));
+        const ell = new EllipseAnnotation(cx, cy, rx, ry, opts);
+        this.deselectAll();
+        ell.selected = true;
+        this.selectedAnnotation = ell;
+        this.annotations.push(ell);
         this.syncCanvasToContentBounds(24);
         this.saveState();
+        this.updateSelectionUI();
       }
     } else if (this.activeTool === 'pen') {
       if (this.tempPoints.length > 2) {
@@ -745,25 +797,28 @@ class SnagitEditor {
       }
     } else if (this.activeTool === 'callout') {
       const dist = Math.hypot(this.currentX - this.startX, this.currentY - this.startY);
-      const bubbleW = 190;
-      const bubbleH = 75;
+      const fs = this.fontSize || 18;
+      const bubbleW = Math.max(150, Math.round(fs * 8.0));
+      const bubbleH = Math.max(42, Math.round(fs * 2.3));
       let bx, by;
 
       if (dist < 15) {
-        // Single click: place bubble slightly above click point
-        bx = Math.max(10, Math.min(this.canvas.width - bubbleW - 10, this.startX - 30));
-        by = Math.max(10, this.startY - bubbleH - 25);
+        // Single click: place bubble neatly above click point with clean arrow gap
+        bx = Math.max(10, Math.min(this.canvas.width - bubbleW - 10, this.startX - Math.round(bubbleW * 0.25)));
+        by = Math.max(10, this.startY - bubbleH - 46);
       } else {
-        // Dragged: bubble centered at release point, tail locked at click point
+        // Dragged: bubble centered at release point, arrow tip locked at click point
         bx = this.currentX - (bubbleW / 2);
         by = this.currentY - (bubbleH / 2);
       }
 
-      const callout = new CalloutAnnotation(bx, by, bubbleW, bubbleH, 'ข้อความอธิบาย', {
+      const isEn = window.SnapFlowI18n && window.SnapFlowI18n.getLang() === 'en';
+      const callout = new CalloutAnnotation(bx, by, bubbleW, bubbleH, isEn ? 'Type text...' : 'ข้อความอธิบาย', {
         color: this.color,
+        strokeWidth: this.strokeWidth,
         tailX: this.startX,
         tailY: this.startY,
-        fontSize: this.fontSize
+        fontSize: fs
       });
 
       this.deselectAll();
@@ -778,6 +833,8 @@ class SnagitEditor {
         document.querySelectorAll('.tool-btn').forEach(b => b.classList.remove('active'));
         selBtn.classList.add('active');
       }
+      const toolSelect = document.getElementById('select-active-tool');
+      if (toolSelect) toolSelect.value = 'select';
 
       this.syncCanvasToContentBounds(24);
       this.saveState();
@@ -823,37 +880,43 @@ class SnagitEditor {
     const canvasScale = canvasRect.width / this.canvas.width;
 
     if (isCallout) {
-      ptTopLeft = this.canvasToClient(ann.x + 14, ann.y + 12);
-      ptBottomRight = this.canvasToClient(ann.x + ann.width - 14, ann.y + ann.height - 12);
-      w = Math.max(60, ptBottomRight.x - ptTopLeft.x);
-      h = Math.max(30, ptBottomRight.y - ptTopLeft.y);
+      ptTopLeft = this.canvasToClient(ann.x + 12, ann.y + 9);
+      ptBottomRight = this.canvasToClient(ann.x + ann.width - 12, ann.y + ann.height - 9);
+      w = Math.max(40, ptBottomRight.x - ptTopLeft.x);
+      h = Math.max(20, ptBottomRight.y - ptTopLeft.y);
     } else {
       ptTopLeft = this.canvasToClient(ann.x, ann.y);
       const measuredW = (ann.width || 120) * canvasScale;
       const measuredH = (ann.height || (ann.fontSize * 1.35)) * canvasScale;
-      w = Math.max(120, measuredW + 24);
-      h = Math.max(32, measuredH + 8);
+      w = Math.max(110, measuredW + 24);
+      h = Math.max(28, measuredH + 8);
     }
 
-    const scaledFontSize = Math.max(12, Math.round(ann.fontSize * canvasScale));
+    // Match exact visual scale on screen without inflating larger than the callout box
+    const maxFitPx = isCallout ? Math.max(9, Math.floor(h * 0.74)) : 200;
+    const scaledFontSize = Math.max(9, Math.min(maxFitPx, Math.round(ann.fontSize * canvasScale)));
 
     // Create borderless transparent textarea directly on canvas inside the shape
     const textarea = document.createElement('textarea');
-    textarea.className = 'snagit-direct-canvas-input';
+    textarea.className = isCallout ? 'snagit-direct-canvas-input' : 'snagit-direct-canvas-input is-plain-text';
     const currentText = ann.text || '';
-    const isDefaultPlaceholder = (currentText === 'ข้อความอธิบาย' || currentText === 'ข้อความอธิบาย...' || currentText === 'ข้อความ...');
+    const isDefaultPlaceholder = (currentText === 'ข้อความอธิบาย' || currentText === 'ข้อความอธิบาย...' || currentText === 'ข้อความ...' || currentText === 'Type text...');
     textarea.value = isDefaultPlaceholder ? '' : currentText;
-    textarea.placeholder = isCallout ? 'พิมพ์ข้อความที่นี่...' : 'พิมพ์ข้อความ...';
+    const isEn = window.SnapFlowI18n && window.SnapFlowI18n.getLang() === 'en';
+    textarea.placeholder = isEn ? 'Type text...' : 'พิมพ์ข้อความ...';
     textarea.spellcheck = false;
+
+    const textColor = isCallout ? '#FFFFFF' : (ann.color || '#FF334B');
 
     textarea.style.cssText = `
       position: fixed;
       left: ${ptTopLeft.x}px;
       top: ${ptTopLeft.y}px;
-      width: ${w}px;
+      width: ${isCallout ? w : Math.max(180, w)}px;
       height: ${h}px;
       background: transparent !important;
-      color: #FFFFFF !important;
+      color: ${textColor} !important;
+      text-shadow: none !important;
       border: none !important;
       outline: none !important;
       box-shadow: none !important;
@@ -866,7 +929,7 @@ class SnagitEditor {
       font-size: ${scaledFontSize}px !important;
       line-height: 1.35 !important;
       text-align: left !important;
-      caret-color: #FFFFFF !important;
+      caret-color: ${textColor} !important;
       z-index: 99999 !important;
     `;
 
@@ -909,18 +972,25 @@ class SnagitEditor {
       this.render();
     };
 
-    // Auto-grow callout height dynamically as user types extra lines
+    // Auto-grow callout/text area dynamically as user types extra words or lines
     textarea.addEventListener('input', () => {
       ann.text = textarea.value;
       if (isCallout) {
         const lineCount = (textarea.value.split('\n') || []).length;
-        const neededHeight = Math.max(75, (lineCount * ann.fontSize * 1.35) + 26);
+        const neededHeight = Math.max(42, Math.round((lineCount * ann.fontSize * 1.35) + 18));
         if (neededHeight > ann.height) {
           ann.height = neededHeight;
           this.render();
-          const newBottomRight = this.canvasToClient(ann.x + ann.width - 14, ann.y + ann.height - 12);
-          textarea.style.height = `${Math.max(30, newBottomRight.y - ptTopLeft.y)}px`;
+          const newBottomRight = this.canvasToClient(ann.x + ann.width - 12, ann.y + ann.height - 9);
+          textarea.style.height = `${Math.max(22, newBottomRight.y - ptTopLeft.y)}px`;
         }
+      } else {
+        const lines = (textarea.value || '').split('\n');
+        const maxChars = Math.max(8, ...lines.map(l => l.length));
+        const nextW = Math.max(180, Math.min(window.innerWidth - ptTopLeft.x - 20, Math.round(maxChars * scaledFontSize * 0.72) + 40));
+        const nextH = Math.max(Math.round(scaledFontSize * 1.5), Math.round(lines.length * scaledFontSize * 1.4) + 12);
+        textarea.style.width = `${nextW}px`;
+        textarea.style.height = `${nextH}px`;
       }
     });
 
@@ -965,11 +1035,13 @@ class SnagitEditor {
   }
 
   // Hit test helper
-  findHitAnnotation(x, y) {
+  findHitAnnotation(x, y, skipImageLayers = false) {
     // Reverse iterate so top-most item is checked first
     for (let i = this.annotations.length - 1; i >= 0; i--) {
-      if (this.annotations[i].hitTest(x, y)) {
-        return this.annotations[i];
+      const ann = this.annotations[i];
+      if (skipImageLayers && ann.type === 'image_layer') continue;
+      if (ann.hitTest(x, y)) {
+        return ann;
       }
     }
     return null;

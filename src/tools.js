@@ -105,10 +105,29 @@ class ArrowAnnotation extends AnnotationItem {
     this.endY += dy;
   }
 
+  getResizeHandle(x, y) {
+    if (!this.selected) return null;
+    const tol = Math.max(12, this.strokeWidth * 0.7);
+    if (Math.hypot(x - this.endX, y - this.endY) <= tol) return 'end';
+    if (Math.hypot(x - this.startX, y - this.startY) <= tol) return 'start';
+    return null;
+  }
+
+  resizeByHandle(handle, mouseX, mouseY) {
+    if (handle === 'start') {
+      this.startX = mouseX;
+      this.startY = mouseY;
+    } else if (handle === 'end') {
+      this.endX = mouseX;
+      this.endY = mouseY;
+    }
+  }
+
   hitTest(x, y) {
+    if (this.getResizeHandle(x, y)) return true;
     // Distance from point to line segment
     const d = distToSegment({ x, y }, { x: this.startX, y: this.startY }, { x: this.endX, y: this.endY });
-    return d <= Math.max(10, this.strokeWidth * 2);
+    return d <= Math.max(10, this.strokeWidth * 0.9);
   }
 
   draw(ctx) {
@@ -170,8 +189,8 @@ class CalloutAnnotation extends AnnotationItem {
     super('callout', options);
     this.x = x;
     this.y = y;
-    this.width = Math.max(120, width || 180);
-    this.height = Math.max(50, height || 75);
+    this.width = Math.max(100, width || 150);
+    this.height = Math.max(36, height || 42);
     this.tailX = options.tailX !== undefined ? options.tailX : (x - 30);
     this.tailY = options.tailY !== undefined ? options.tailY : (y + this.height + 35);
     this.text = text || 'ข้อความอธิบาย...';
@@ -246,96 +265,98 @@ class CalloutAnnotation extends AnnotationItem {
     ctx.shadowBlur = 10;
     ctx.shadowOffsetY = 4;
 
-    // Determine smart docking side based on tail angle from bubble center
+    // Compute nearest anchor point on the rounded box perimeter facing (tailX, tailY)
     const cx = x + w / 2;
     const cy = y + h / 2;
     const dx = tx - cx;
     const dy = ty - cy;
-    const normX = Math.abs(dx) / (w / 2);
-    const normY = Math.abs(dy) / (h / 2);
+    const isTailOutside = (tx < x - 4 || tx > x + w + 4 || ty < y - 4 || ty > y + h + 4);
 
-    let side = 'bottom';
-    if (Math.hypot(dx, dy) < 18) {
-      side = 'none'; // Inside or very close to center
-    } else if (normY >= normX) {
-      side = dy > 0 ? 'bottom' : 'top';
-    } else {
-      side = dx > 0 ? 'right' : 'left';
+    // 1. Draw sleek normal arrow pointer (shaft + crisp arrowhead) from box edge to (tailX, tailY)
+    if (isTailOutside && Math.hypot(dx, dy) > 10) {
+      // Find intersection of ray from (cx, cy) -> (tx, ty) with box border
+      const scaleX = dx !== 0 ? (w / 2) / Math.abs(dx) : Infinity;
+      const scaleY = dy !== 0 ? (h / 2) / Math.abs(dy) : Infinity;
+      const tEdge = Math.min(scaleX, scaleY);
+      const ax = cx + dx * tEdge;
+      const ay = cy + dy * tEdge;
+
+      const arrowDist = Math.hypot(tx - ax, ty - ay);
+      if (arrowDist > 8) {
+        const angle = Math.atan2(ty - ay, tx - ax);
+        const shaftW = Math.max(8, Math.min(20, this.strokeWidth + 4));
+        const headLen = Math.max(28, Math.min(54, shaftW * 3.5));
+        const shaftEndX = tx - (headLen * 0.5) * Math.cos(angle);
+        const shaftEndY = ty - (headLen * 0.5) * Math.sin(angle);
+
+        // White outer halo for crisp readability on dark/busy backgrounds
+        ctx.save();
+        ctx.shadowColor = 'rgba(0, 0, 0, 0.35)';
+        ctx.shadowBlur = 6;
+        ctx.shadowOffsetY = 2;
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+
+        // Outer white stroke on shaft
+        ctx.strokeStyle = '#FFFFFF';
+        ctx.lineWidth = shaftW + 3;
+        ctx.beginPath();
+        ctx.moveTo(ax, ay);
+        ctx.lineTo(shaftEndX, shaftEndY);
+        ctx.stroke();
+
+        // Arrowhead polygon path helper
+        const drawHeadPath = () => {
+          ctx.beginPath();
+          ctx.moveTo(tx, ty);
+          ctx.lineTo(
+            tx - headLen * Math.cos(angle - Math.PI / 6.5),
+            ty - headLen * Math.sin(angle - Math.PI / 6.5)
+          );
+          ctx.lineTo(
+            tx - (headLen * 0.65) * Math.cos(angle),
+            ty - (headLen * 0.65) * Math.sin(angle)
+          );
+          ctx.lineTo(
+            tx - headLen * Math.cos(angle + Math.PI / 6.5),
+            ty - headLen * Math.sin(angle + Math.PI / 6.5)
+          );
+          ctx.closePath();
+        };
+
+        // White outline around arrowhead
+        ctx.strokeStyle = '#FFFFFF';
+        ctx.lineWidth = 3;
+        drawHeadPath();
+        ctx.stroke();
+
+        // Colored shaft & arrowhead fill
+        ctx.shadowColor = 'transparent';
+        ctx.strokeStyle = this.color;
+        ctx.lineWidth = shaftW;
+        ctx.beginPath();
+        ctx.moveTo(ax, ay);
+        ctx.lineTo(shaftEndX, shaftEndY);
+        ctx.stroke();
+
+        ctx.fillStyle = this.color;
+        drawHeadPath();
+        ctx.fill();
+        ctx.restore();
+      }
     }
 
+    // 2. Draw clean rounded rectangle box
     ctx.beginPath();
-    if (side === 'bottom') {
-      const bw = Math.min(22, w * 0.18);
-      const bx = Math.max(x + r + bw + 2, Math.min(x + w - r - bw - 2, tx));
-      ctx.moveTo(x + r, y);
-      ctx.lineTo(x + w - r, y);
-      ctx.arcTo(x + w, y, x + w, y + r, r);
-      ctx.lineTo(x + w, y + h - r);
-      ctx.arcTo(x + w, y + h, x + w - r, y + h, r);
-      ctx.lineTo(bx + bw, y + h);
-      ctx.lineTo(tx, ty);
-      ctx.lineTo(bx - bw, y + h);
-      ctx.lineTo(x + r, y + h);
-      ctx.arcTo(x, y + h, x, y + h - r, r);
-      ctx.lineTo(x, y + r);
-      ctx.arcTo(x, y, x + r, y, r);
-    } else if (side === 'top') {
-      const bw = Math.min(22, w * 0.18);
-      const bx = Math.max(x + r + bw + 2, Math.min(x + w - r - bw - 2, tx));
-      ctx.moveTo(x + r, y);
-      ctx.lineTo(bx - bw, y);
-      ctx.lineTo(tx, ty);
-      ctx.lineTo(bx + bw, y);
-      ctx.lineTo(x + w - r, y);
-      ctx.arcTo(x + w, y, x + w, y + r, r);
-      ctx.lineTo(x + w, y + h - r);
-      ctx.arcTo(x + w, y + h, x + w - r, y + h, r);
-      ctx.lineTo(x + r, y + h);
-      ctx.arcTo(x, y + h, x, y + h - r, r);
-      ctx.lineTo(x, y + r);
-      ctx.arcTo(x, y, x + r, y, r);
-    } else if (side === 'right') {
-      const bh = Math.min(20, h * 0.22);
-      const by = Math.max(y + r + bh + 2, Math.min(y + h - r - bh - 2, ty));
-      ctx.moveTo(x + r, y);
-      ctx.lineTo(x + w - r, y);
-      ctx.arcTo(x + w, y, x + w, y + r, r);
-      ctx.lineTo(x + w, by - bh);
-      ctx.lineTo(tx, ty);
-      ctx.lineTo(x + w, by + bh);
-      ctx.lineTo(x + w, y + h - r);
-      ctx.arcTo(x + w, y + h, x + w - r, y + h, r);
-      ctx.lineTo(x + r, y + h);
-      ctx.arcTo(x, y + h, x, y + h - r, r);
-      ctx.lineTo(x, y + r);
-      ctx.arcTo(x, y, x + r, y, r);
-    } else if (side === 'left') {
-      const bh = Math.min(20, h * 0.22);
-      const by = Math.max(y + r + bh + 2, Math.min(y + h - r - bh - 2, ty));
-      ctx.moveTo(x + r, y);
-      ctx.lineTo(x + w - r, y);
-      ctx.arcTo(x + w, y, x + w, y + r, r);
-      ctx.lineTo(x + w, y + h - r);
-      ctx.arcTo(x + w, y + h, x + w - r, y + h, r);
-      ctx.lineTo(x + r, y + h);
-      ctx.arcTo(x, y + h, x, y + h - r, r);
-      ctx.lineTo(x, by + bh);
-      ctx.lineTo(tx, ty);
-      ctx.lineTo(x, by - bh);
-      ctx.lineTo(x, y + r);
-      ctx.arcTo(x, y, x + r, y, r);
-    } else {
-      // Normal rounded rectangle without tail
-      ctx.moveTo(x + r, y);
-      ctx.lineTo(x + w - r, y);
-      ctx.arcTo(x + w, y, x + w, y + r, r);
-      ctx.lineTo(x + w, y + h - r);
-      ctx.arcTo(x + w, y + h, x + w - r, y + h, r);
-      ctx.lineTo(x + r, y + h);
-      ctx.arcTo(x, y + h, x, y + h - r, r);
-      ctx.lineTo(x, y + r);
-      ctx.arcTo(x, y, x + r, y, r);
-    }
+    ctx.moveTo(x + r, y);
+    ctx.lineTo(x + w - r, y);
+    ctx.arcTo(x + w, y, x + w, y + r, r);
+    ctx.lineTo(x + w, y + h - r);
+    ctx.arcTo(x + w, y + h, x + w - r, y + h, r);
+    ctx.lineTo(x + r, y + h);
+    ctx.arcTo(x, y + h, x, y + h - r, r);
+    ctx.lineTo(x, y + r);
+    ctx.arcTo(x, y, x + r, y, r);
     ctx.closePath();
 
     ctx.fillStyle = this.color;
@@ -346,21 +367,32 @@ class CalloutAnnotation extends AnnotationItem {
     ctx.lineWidth = 2.5;
     ctx.stroke();
 
-    // Text inside callout (hide canvas text when editing so textarea shows cleanly)
+    // Text inside callout (clipped strictly inside the rounded box so it can never overflow)
     if (!this.isEditing) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(x + 8, y + 5, Math.max(10, w - 16), Math.max(10, h - 10));
+      ctx.clip();
+
       ctx.fillStyle = '#FFFFFF';
       ctx.font = `600 ${this.fontSize}px "Plus Jakarta Sans", sans-serif`;
       ctx.textAlign = 'left';
       ctx.textBaseline = 'top';
 
-      wrapText(ctx, this.text, x + 14, y + 12, w - 28, this.fontSize * 1.35);
+      const lineH = this.fontSize * 1.35;
+      const maxTextW = Math.max(20, w - 24);
+      const isSingleLine = !String(this.text || '').includes('\n') && ctx.measureText(String(this.text || '')).width <= maxTextW;
+      const startY = isSingleLine ? (y + Math.max(7, Math.round((h - this.fontSize * 1.15) / 2))) : (y + 10);
+
+      wrapText(ctx, this.text, x + 12, startY, maxTextW, lineH);
+      ctx.restore();
     }
 
     // Selected visual handles (Snagit 8-point handles + rotation handle + tail target)
     if (this.selected) {
       draw8BoxHandles(ctx, x, y, w, h, { centerAnchor: true, rotationHandle: true });
 
-      // Tail target handle (Yellow/Amber ring with red/white center dot - Snagit Style)
+      // Tail target handle (Yellow/Amber ring with red/white center dot)
       ctx.save();
       ctx.shadowColor = 'rgba(0, 0, 0, 0.55)';
       ctx.shadowBlur = 6;
@@ -389,12 +421,12 @@ class CalloutAnnotation extends AnnotationItem {
     const minY = Math.min(this.y, this.tailY);
     const maxY = Math.max(this.y + this.height, this.tailY);
     return {
-      left: minX - 10,
-      top: minY - 10,
-      right: maxX + 10,
-      bottom: maxY + 10,
-      width: (maxX - minX) + 20,
-      height: (maxY - minY) + 20
+      left: minX - 2,
+      top: minY - 2,
+      right: maxX + 2,
+      bottom: maxY + 2,
+      width: (maxX - minX) + 4,
+      height: (maxY - minY) + 4
     };
   }
 }
@@ -638,25 +670,17 @@ class TextAnnotation extends AnnotationItem {
     const lineHeight = this.fontSize * 1.35;
     this.height = Math.max(lineHeight, lines.length * lineHeight);
 
-    // Text background plate for high contrast readability
-    ctx.fillStyle = 'rgba(15, 23, 42, 0.78)';
-    ctx.fillRect(this.x - 6, this.y - 4, this.width + 12, this.height + 8);
-
-    // Border
-    ctx.strokeStyle = this.color;
-    ctx.lineWidth = 1.5;
-    ctx.strokeRect(this.x - 6, this.y - 4, this.width + 12, this.height + 8);
-
-    // Text strings (hide when editing so textarea shows cleanly)
+    // Pure clean flat text (no box, no border, no white outline)
     if (!this.isEditing) {
-      ctx.fillStyle = '#FFFFFF';
+      ctx.fillStyle = this.color || '#FF334B';
       for (let i = 0; i < lines.length; i++) {
-        ctx.fillText(lines[i], this.x, this.y + (i * lineHeight));
+        const ly = this.y + (i * lineHeight);
+        ctx.fillText(lines[i], this.x, ly);
       }
     }
 
-    if (this.selected) {
-      draw8BoxHandles(ctx, this.x - 6, this.y - 4, this.width + 12, this.height + 8, { centerAnchor: true, rotationHandle: false });
+    if (this.selected && !this.isEditing) {
+      draw8BoxHandles(ctx, this.x - 4, this.y - 2, this.width + 8, this.height + 4, { centerAnchor: true, rotationHandle: false });
     }
 
     ctx.restore();
@@ -1172,23 +1196,45 @@ function hexToRgba(hex, alpha) {
 
 function wrapText(ctx, text, x, y, maxWidth, lineHeight) {
   if (!text) return;
-  const lines = String(text).split('\n');
-  for (const para of lines) {
+  const safeMaxW = Math.max(20, maxWidth);
+  const paras = String(text).split('\n');
+  for (const para of paras) {
     if (!para) {
       y += lineHeight;
       continue;
     }
-    const words = para.includes(' ') ? para.split(' ') : para.split('');
+    const tokens = para.includes(' ') ? para.split(' ') : Array.from(para);
     const joiner = para.includes(' ') ? ' ' : '';
     let line = '';
 
-    for (let n = 0; n < words.length; n++) {
-      const testLine = line ? (line + joiner + words[n]) : words[n];
-      const metrics = ctx.measureText(testLine);
-      if (metrics.width > maxWidth && line.length > 0) {
-        ctx.fillText(line, x, y);
-        line = words[n];
-        y += lineHeight;
+    const pushTokenChars = (tok) => {
+      const chars = Array.from(tok);
+      for (const ch of chars) {
+        const test = line + ch;
+        if (ctx.measureText(test).width > safeMaxW && line.length > 0) {
+          ctx.fillText(line, x, y);
+          line = ch;
+          y += lineHeight;
+        } else {
+          line = test;
+        }
+      }
+    };
+
+    for (let n = 0; n < tokens.length; n++) {
+      const tok = tokens[n];
+      const testLine = line ? (line + joiner + tok) : tok;
+      if (ctx.measureText(testLine).width > safeMaxW) {
+        if (line.length > 0) {
+          ctx.fillText(line, x, y);
+          line = '';
+          y += lineHeight;
+        }
+        if (ctx.measureText(tok).width > safeMaxW) {
+          pushTokenChars(tok);
+        } else {
+          line = tok;
+        }
       } else {
         line = testLine;
       }
