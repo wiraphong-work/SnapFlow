@@ -1,0 +1,1498 @@
+<!DOCTYPE html>
+<html lang="th">
+
+<head>
+  <meta charset="UTF-8">
+  <title>SnapFlow Screen Capture</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html,
+    body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: transparent;
+      user-select: none;
+      cursor: crosshair;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Plus Jakarta Sans", sans-serif;
+    }
+
+    body.mode-locked {
+      cursor: default;
+    }
+
+    body.mode-live {
+      cursor: default;
+    }
+
+    #canvas {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100vw;
+      height: 100vh;
+      display: block;
+    }
+
+    /* =========================================================
+       TOP GUIDE BANNER (CLEAN LIGHT THEME)
+       ========================================================= */
+    .snip-banner {
+      position: absolute;
+      top: 20px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(255, 255, 255, 0.96);
+      border: 1px solid #CBD5E1;
+      box-shadow: 0 10px 28px rgba(15, 23, 42, 0.18);
+      backdrop-filter: blur(12px);
+      color: #0F172A;
+      padding: 9px 20px;
+      border-radius: 30px;
+      font-size: 13px;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      z-index: 1000;
+      white-space: nowrap;
+      animation: bannerSlideDown 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    .snip-banner.mode-pano-banner {
+      border-color: #F59E0B;
+      box-shadow: 0 10px 28px rgba(245, 158, 11, 0.22);
+    }
+
+    .banner-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #0066FF;
+      box-shadow: 0 0 8px rgba(0, 102, 255, 0.5);
+      animation: pulse 1.5s infinite;
+    }
+
+    .snip-banner.mode-pano-banner .banner-dot {
+      background: #F59E0B;
+      box-shadow: 0 0 8px rgba(245, 158, 11, 0.6);
+    }
+
+    .banner-key {
+      background: #F1F5F9;
+      color: #334155;
+      padding: 2px 7px;
+      border-radius: 5px;
+      font-size: 11px;
+      font-weight: 700;
+      border: 1px solid #CBD5E1;
+    }
+
+    .banner-sep {
+      color: #CBD5E1;
+    }
+
+    @keyframes pulse {
+
+      0%,
+      100% {
+        opacity: 1;
+        transform: scale(1);
+      }
+
+      50% {
+        opacity: 0.45;
+        transform: scale(0.85);
+      }
+    }
+
+    @keyframes bannerSlideDown {
+      from {
+        opacity: 0;
+        transform: translate(-50%, -14px);
+      }
+
+      to {
+        opacity: 1;
+        transform: translate(-50%, 0);
+      }
+    }
+
+    @keyframes arrowBounceV {
+      0%, 100% {
+        translate: 0 0;
+        box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35), 0 0 0 3px rgba(245, 158, 11, 0.32);
+      }
+      50% {
+        translate: 0 4px;
+        box-shadow: 0 8px 26px rgba(245, 158, 11, 0.65), 0 0 0 7px rgba(251, 191, 36, 0.45);
+      }
+    }
+
+    @keyframes arrowBounceH {
+      0%, 100% {
+        translate: 0 0;
+        box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35), 0 0 0 3px rgba(245, 158, 11, 0.32);
+      }
+      50% {
+        translate: 4px 0;
+        box-shadow: 0 8px 26px rgba(245, 158, 11, 0.65), 0 0 0 7px rgba(251, 191, 36, 0.45);
+      }
+    }
+
+    /* =========================================================
+       SNAGIT SIGNATURE YELLOW/ORANGE SCROLLING ARROWS
+       (Uses individual CSS `scale` & `translate` so hover NEVER conflicts!)
+       ========================================================= */
+    .snagit-scroll-arrow {
+      position: absolute;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      background: linear-gradient(135deg, #FFB300, #F59E0B);
+      color: #0F172A;
+      border: 2px solid #FFFFFF;
+      border-radius: 999px;
+      font-size: 12.5px;
+      font-weight: 800;
+      padding: 8px 16px;
+      cursor: pointer;
+      z-index: 1020;
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35), 0 0 0 3px rgba(245, 158, 11, 0.32);
+      transition: scale 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
+      white-space: nowrap;
+    }
+
+    .snagit-scroll-arrow:hover {
+      background: linear-gradient(135deg, #FCD34D, #F59E0B);
+      box-shadow: 0 8px 26px rgba(245, 158, 11, 0.65), 0 0 0 4px rgba(255, 255, 255, 0.55);
+      scale: 1.06;
+      animation-play-state: paused !important;
+    }
+
+    .snagit-scroll-arrow svg {
+      width: 18px;
+      height: 18px;
+      stroke-width: 2.8;
+      flex-shrink: 0;
+    }
+
+    /* Fullscreen Edge Arrows (auto-margin centered -> zero hover jitter!) */
+    #fs-arrow-down {
+      bottom: 28px;
+      left: 0;
+      right: 0;
+      margin: 0 auto;
+      width: max-content;
+      animation: arrowBounceV 1.8s ease-in-out infinite;
+    }
+
+    #fs-arrow-right {
+      right: 26px;
+      top: 0;
+      bottom: 0;
+      margin: auto 0;
+      height: max-content;
+      animation: arrowBounceH 1.8s ease-in-out infinite;
+    }
+
+    #fs-arrow-pano {
+      bottom: 28px;
+      right: 26px;
+      background: linear-gradient(135deg, #FB923C, #EA580C);
+      color: #FFFFFF;
+    }
+
+    /* Selection-attached Snagit Arrows (shown on edges of selected box) */
+    .sel-arrow {
+      position: absolute;
+      width: 38px;
+      height: 38px;
+      padding: 0;
+      border-radius: 50%;
+      display: none;
+      z-index: 1030;
+    }
+
+    .sel-arrow.pano-corner {
+      background: linear-gradient(135deg, #FB923C, #EA580C);
+      color: #FFFFFF;
+      width: 40px;
+      height: 40px;
+    }
+
+    /* =========================================================
+       FLOATING SELECTION ACTION BAR (LIGHT THEME)
+       ========================================================= */
+    #selection-toolbar {
+      position: absolute;
+      display: none;
+      align-items: center;
+      gap: 6px;
+      background: rgba(255, 255, 255, 0.98);
+      border: 1px solid #CBD5E1;
+      padding: 6px 8px;
+      border-radius: 12px;
+      box-shadow: 0 12px 30px rgba(15, 23, 42, 0.22);
+      backdrop-filter: blur(12px);
+      z-index: 1040;
+      white-space: nowrap;
+    }
+
+    .sel-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      border: 1px solid #E2E8F0;
+      background: #F8FAFC;
+      color: #1E293B;
+      font-size: 12px;
+      font-weight: 700;
+      padding: 6px 12px;
+      border-radius: 8px;
+      cursor: pointer;
+      transition: all 0.14s ease;
+    }
+
+    .sel-btn:hover {
+      background: #F1F5F9;
+      transform: translateY(-1px);
+    }
+
+    .sel-btn.primary {
+      background: linear-gradient(135deg, #0066FF, #0052CC);
+      border-color: #2563EB;
+      color: #FFFFFF;
+      box-shadow: 0 3px 10px rgba(0, 102, 255, 0.3);
+    }
+
+    .sel-btn.primary:hover {
+      background: linear-gradient(135deg, #2563EB, #1D4ED8);
+    }
+
+    .sel-btn.scroll-btn {
+      background: #FEF3C7;
+      border-color: #FCD34D;
+      color: #92400E;
+    }
+
+    .sel-btn.scroll-btn:hover {
+      background: #F59E0B;
+      color: #FFFFFF;
+    }
+
+    .sel-btn.pano-btn {
+      background: #FFEDD5;
+      border-color: #FDBA74;
+      color: #9A3412;
+    }
+
+    .sel-btn.pano-btn:hover {
+      background: #EA580C;
+      color: #FFFFFF;
+    }
+
+    .sel-btn.cancel-btn {
+      color: #DC2626;
+      background: #FEF2F2;
+      border-color: #FECACA;
+    }
+
+    .sel-btn.cancel-btn:hover {
+      background: #EF4444;
+      color: #FFFFFF;
+    }
+
+    /* =========================================================
+       LIVE STITCHING & PANORAMIC FLOATING HUD (LIGHT THEME)
+       ========================================================= */
+    #live-stitch-hud {
+      position: absolute;
+      top: 20px;
+      right: 20px;
+      width: 284px;
+      background: rgba(255, 255, 255, 0.98);
+      border: 1.5px solid #F59E0B;
+      border-radius: 15px;
+      padding: 12px;
+      color: #0F172A;
+      box-shadow: 0 16px 38px rgba(15, 23, 42, 0.22);
+      backdrop-filter: blur(14px);
+      display: none;
+      flex-direction: column;
+      gap: 10px;
+      z-index: 2000;
+    }
+
+    .hud-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .hud-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      font-weight: 800;
+      color: #B45309;
+    }
+
+    .hud-rec-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #F59E0B;
+      box-shadow: 0 0 8px rgba(245, 158, 11, 0.6);
+      animation: pulse 1s infinite;
+    }
+
+    .hud-dims {
+      font-family: monospace;
+      font-size: 11px;
+      font-weight: 700;
+      color: #0066FF;
+      background: #EFF6FF;
+      border: 1px solid #BFDBFE;
+      padding: 2px 7px;
+      border-radius: 5px;
+    }
+
+    .hud-preview-box {
+      width: 100%;
+      height: 150px;
+      background: #F1F5F9;
+      border: 1px solid #CBD5E1;
+      border-radius: 8px;
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    #live-preview-canvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    .hud-status-text {
+      font-size: 11.5px;
+      line-height: 1.4;
+      color: #1E293B;
+      background: #F0FDF4;
+      padding: 7px 9px;
+      border-radius: 8px;
+      border: 1px solid #BBF7D0;
+      border-left: 3.5px solid #10B981;
+    }
+
+    .hud-status-text.warn {
+      border-color: #FDE68A;
+      border-left-color: #F59E0B;
+      color: #92400E;
+      background: #FFFBEB;
+    }
+
+    .hud-actions {
+      display: flex;
+      gap: 8px;
+    }
+
+    .btn-hud-finish {
+      flex: 1;
+      background: linear-gradient(135deg, #10B981, #059669);
+      color: #FFFFFF;
+      border: none;
+      border-radius: 9px;
+      padding: 9px 12px;
+      font-size: 12.5px;
+      font-weight: 800;
+      cursor: pointer;
+      box-shadow: 0 4px 12px rgba(16, 185, 129, 0.3);
+      transition: transform 0.12s ease;
+    }
+
+    .btn-hud-finish:hover {
+      transform: scale(1.02);
+    }
+
+    .btn-hud-cancel {
+      background: #FEF2F2;
+      color: #DC2626;
+      border: 1px solid #FECACA;
+      border-radius: 9px;
+      padding: 9px 12px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .btn-hud-cancel:hover {
+      background: #EF4444;
+      color: #FFFFFF;
+    }
+
+    /* =========================================================
+       PRECISION MAGNIFIER LOUPE
+       ========================================================= */
+    #magnifier {
+      position: absolute;
+      width: 120px;
+      height: 120px;
+      border-radius: 12px;
+      border: 2px solid #0066FF;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+      overflow: hidden;
+      pointer-events: none;
+      display: none;
+      z-index: 999;
+      background: #000;
+    }
+
+    #magnifier-canvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+      image-rendering: pixelated;
+    }
+
+    #magnifier-coords {
+      position: absolute;
+      bottom: 4px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(15, 23, 42, 0.85);
+      color: #00E5FF;
+      font-family: monospace;
+      font-size: 10px;
+      font-weight: 700;
+      padding: 2px 6px;
+      border-radius: 4px;
+      white-space: nowrap;
+    }
+
+    #magnifier-crosshair {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: 12px;
+      height: 12px;
+      transform: translate(-50%, -50%);
+      pointer-events: none;
+    }
+
+    #magnifier-crosshair::before {
+      content: '';
+      position: absolute;
+      top: 5px;
+      left: 0;
+      width: 12px;
+      height: 2px;
+      background: #0066FF;
+    }
+
+    #magnifier-crosshair::after {
+      content: '';
+      position: absolute;
+      top: 0;
+      left: 5px;
+      width: 2px;
+      height: 12px;
+      background: #0066FF;
+    }
+  </style>
+</head>
+
+<body>
+  <canvas id="canvas"></canvas>
+
+  <!-- Top Instructional Banner -->
+  <div class="snip-banner" id="banner">
+    <span class="banner-dot"></span>
+    <span id="banner-text">ลากเมาส์ครอบพื้นที่แล้วปล่อยเพื่อแคปและบันทึกทันที หรือคลิกลูกศรสีเหลือง ↓ → เพื่อแคปเลื่อนหน้าจอ</span>
+    <span class="banner-sep">|</span>
+    <span><span class="banner-key">Esc</span> หรือคลิกขวาเพื่อยกเลิก</span>
+  </div>
+
+  <!-- Full-Screen Snagit Scrolling Arrows (Before Dragging) -->
+  <div id="fullscreen-arrows">
+    <button class="snagit-scroll-arrow" id="fs-arrow-down"
+      title="แคปทั้งหน้าจอพร้อมเลื่อนลงอัตโนมัติจนสุดหน้า (Snagit Vertical Scroll)">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor">
+        <line x1="12" y1="4" x2="12" y2="20" />
+        <polyline points="18 14 12 20 6 14" />
+      </svg>
+      <span>แคปเลื่อนลงทั้งจอ (↓)</span>
+    </button>
+
+    <button class="snagit-scroll-arrow" id="fs-arrow-right"
+      title="แคปทั้งหน้าจอพร้อมเลื่อนไปทางขวาอัตโนมัติ (Snagit Horizontal Scroll)">
+      <span>แคปเลื่อนไปขวา (→)</span>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor">
+        <line x1="4" y1="12" x2="20" y2="12" />
+        <polyline points="14 6 20 12 14 18" />
+      </svg>
+    </button>
+
+    <button class="snagit-scroll-arrow" id="fs-arrow-pano"
+      title="โหมด Panoramic: ค่อยๆ เลื่อนหน้าจอเอง (ลง / ซ้าย-ขวา) แล้วระบบ Merge รวมภาพให้อัตโนมัติ">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor">
+        <polyline points="15 3 21 3 21 9" />
+        <polyline points="9 21 3 21 3 15" />
+        <line x1="21" y1="3" x2="14" y2="10" />
+        <line x1="3" y1="21" x2="10" y2="14" />
+      </svg>
+      <span>Panoramic เลื่อนเอง & Merge</span>
+    </button>
+  </div>
+
+  <!-- Region-Edge Snagit Scrolling Arrows (Attached to Selection Box) -->
+  <button class="snagit-scroll-arrow sel-arrow" id="sel-arrow-down" title="แคปเฉพาะกรอบนี้พร้อมเลื่อนลงอัตโนมัติ (↓)">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor">
+      <line x1="12" y1="4" x2="12" y2="20" />
+      <polyline points="18 14 12 20 6 14" />
+    </svg>
+  </button>
+  <button class="snagit-scroll-arrow sel-arrow" id="sel-arrow-right"
+    title="แคปเฉพาะกรอบนี้พร้อมเลื่อนไปขวาอัตโนมัติ (→)">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor">
+      <line x1="4" y1="12" x2="20" y2="12" />
+      <polyline points="14 6 20 12 14 18" />
+    </svg>
+  </button>
+  <button class="snagit-scroll-arrow sel-arrow pano-corner" id="sel-arrow-pano"
+    title="Panoramic: ค่อยๆ เลื่อนเมาส์ในกรอบนี้ด้วยตัวเอง แล้ว Merge รวมภาพ">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor">
+      <polyline points="15 3 21 3 21 9" />
+      <polyline points="9 21 3 21 3 15" />
+      <line x1="21" y1="3" x2="14" y2="10" />
+      <line x1="3" y1="21" x2="10" y2="14" />
+    </svg>
+  </button>
+
+  <!-- Floating Selection Toolbar -->
+  <div id="selection-toolbar">
+    <button class="sel-btn primary" id="btn-sel-static"
+      title="จับภาพนิ่งตามกรอบนี้ทันที (กด Enter หรือดับเบิลคลิกในกรอบก็ได้)">
+      📷 จับภาพนี้ (Enter)
+    </button>
+    <button class="sel-btn scroll-btn" id="btn-sel-down" title="ให้โปรแกรมเลื่อนลงและต่อภาพยาวอัตโนมัติ">
+      ↓ เลื่อนลง
+    </button>
+    <button class="sel-btn scroll-btn" id="btn-sel-right" title="ให้โปรแกรมเลื่อนขวาและต่อภาพแนวนอนอัตโนมัติ">
+      → เลื่อนขวา
+    </button>
+    <button class="sel-btn pano-btn" id="btn-sel-pano"
+      title="คุณค่อยๆ เลื่อนเมาส์เอง (ลง-ขึ้น / ซ้าย-ขวา) แล้วโปรแกรม Merge ให้">
+      ↔️ Panoramic เลื่อนเอง
+    </button>
+    <button class="sel-btn cancel-btn" id="btn-sel-reset" title="ลากเลือกกรอบใหม่">
+      ✕ เลือกใหม่
+    </button>
+  </div>
+
+  <!-- Live Scrolling / Panoramic Preview HUD -->
+  <div id="live-stitch-hud">
+    <div class="hud-header">
+      <div class="hud-badge">
+        <span class="hud-rec-dot"></span>
+        <span id="hud-mode-title">กำลังต่อภาพ (Merge)</span>
+      </div>
+      <span class="hud-dims" id="hud-dims-label">0 × 0 px</span>
+    </div>
+    <div class="hud-preview-box">
+      <canvas id="live-preview-canvas" width="256" height="150"></canvas>
+    </div>
+    <div class="hud-status-text" id="hud-status-msg">
+      กำลังเตรียมจับภาพต่อเนื่อง...
+    </div>
+    <div class="hud-actions">
+      <button class="btn-hud-finish" id="btn-live-finish"
+        title="หยุดและนำภาพที่ต่อเสร็จแล้วเข้า Editor (กดปุ่ม Enter ได้เลย)">
+        ✅ เสร็จสิ้น & Merge (Enter)
+      </button>
+      <button class="btn-hud-cancel" id="btn-live-cancel" title="ยกเลิก (Esc)">
+        ยกเลิก
+      </button>
+    </div>
+  </div>
+
+  <!-- Precision Magnifier -->
+  <div id="magnifier">
+    <canvas id="magnifier-canvas" width="120" height="120"></canvas>
+    <div id="magnifier-crosshair"></div>
+    <div id="magnifier-coords">X: 0, Y: 0</div>
+  </div>
+
+  <script src="stitcher.js"></script>
+  <script>
+    const canvas = document.getElementById('canvas');
+    const ctx = canvas.getContext('2d');
+    const banner = document.getElementById('banner');
+    const bannerText = document.getElementById('banner-text');
+    const magnifier = document.getElementById('magnifier');
+    const magCanvas = document.getElementById('magnifier-canvas');
+    const magCtx = magCanvas.getContext('2d');
+    const magCoords = document.getElementById('magnifier-coords');
+
+    const fsArrowsWrap = document.getElementById('fullscreen-arrows');
+    const fsArrowDown = document.getElementById('fs-arrow-down');
+    const fsArrowRight = document.getElementById('fs-arrow-right');
+    const fsArrowPano = document.getElementById('fs-arrow-pano');
+
+    const selArrowDown = document.getElementById('sel-arrow-down');
+    const selArrowRight = document.getElementById('sel-arrow-right');
+    const selArrowPano = document.getElementById('sel-arrow-pano');
+    const selToolbar = document.getElementById('selection-toolbar');
+
+    const liveHud = document.getElementById('live-stitch-hud');
+    const hudModeTitle = document.getElementById('hud-mode-title');
+    const hudDimsLabel = document.getElementById('hud-dims-label');
+    const hudStatusMsg = document.getElementById('hud-status-msg');
+    const previewCanvas = document.getElementById('live-preview-canvas');
+
+    let fullImg = new Image();
+    let imgLoaded = false;
+    let scaleFactor = 1;
+    let screenBounds = { x: 0, y: 0, width: window.innerWidth, height: window.innerHeight };
+    let sourceId = null;
+    let initialMode = 'all-in-one';
+
+    // UI States: 'idle' | 'dragging' | 'selected' | 'live'
+    let uiState = 'idle';
+    let startX = 0, startY = 0;
+    let currentX = 0, currentY = 0;
+    let selRect = { x: 0, y: 0, w: 0, h: 0 };
+
+    // Live capture state
+    let liveStream = null;
+    let liveVideo = null;
+    let stitcher = null;
+    let isFinishingLive = false;
+    let isLiveCancelled = false;
+    let panoPollTimer = null;
+    let hudInteractiveState = false;
+
+    function resizeCanvas() {
+      canvas.width = window.innerWidth;
+      canvas.height = window.innerHeight;
+      render();
+    }
+    window.addEventListener('resize', resizeCanvas);
+
+    function cleanupLiveMedia() {
+      if (panoPollTimer) {
+        clearInterval(panoPollTimer);
+        panoPollTimer = null;
+      }
+      if (window.snagitAPI && window.snagitAPI.stopContinuousScroll) {
+        window.snagitAPI.stopContinuousScroll().catch(() => {});
+      }
+      if (liveStream) {
+        liveStream.getTracks().forEach(t => t.stop());
+        liveStream = null;
+      }
+      if (liveVideo) {
+        liveVideo.srcObject = null;
+        liveVideo = null;
+      }
+    }
+
+    function cancelSnip() {
+      isLiveCancelled = true;
+      cleanupLiveMedia();
+      if (window.snagitAPI && window.snagitAPI.cancelSnip) {
+        window.snagitAPI.cancelSnip();
+      }
+    }
+
+    async function init() {
+      resizeCanvas();
+
+      if (window.snagitAPI && window.snagitAPI.onLiveScrollCommand) {
+        window.snagitAPI.onLiveScrollCommand((cmd) => {
+          if (cmd === 'cancel') cancelSnip();
+          else if (cmd === 'finish') finishLiveStitch();
+        });
+      }
+
+      if (window.snagitAPI && window.snagitAPI.getSnipData) {
+        const snipData = await window.snagitAPI.getSnipData();
+        if (snipData && snipData.image && snipData.image.length > 50) {
+          scaleFactor = snipData.scale || 1;
+          screenBounds = snipData.bounds || { x: 0, y: 0, width: window.innerWidth, height: window.innerHeight };
+          sourceId = snipData.sourceId || null;
+          initialMode = snipData.initialMode || 'all-in-one';
+
+          applyInitialModeHints();
+
+          fullImg.onload = () => {
+            imgLoaded = true;
+            render();
+            // When user explicitly selected "แคปเลื่อนลงอัตโนมัติ (↓)" or "แคปเลื่อนขวาอัตโนมัติ (→)",
+            // start auto-scrolling full-screen IMMEDIATELY without making them click again!
+            if (initialMode === 'scroll-down') {
+              setTimeout(() => startLiveCaptureMode('vertical', true), 80);
+            } else if (initialMode === 'scroll-right') {
+              setTimeout(() => startLiveCaptureMode('horizontal', true), 80);
+            }
+          };
+          fullImg.onerror = () => cancelSnip();
+          fullImg.src = snipData.image;
+
+          setTimeout(() => {
+            if (!imgLoaded) cancelSnip();
+          }, 2500);
+        } else {
+          cancelSnip();
+        }
+      }
+    }
+
+    function applyInitialModeHints() {
+      if (initialMode === 'panoramic') {
+        banner.classList.add('mode-pano-banner');
+        bannerText.textContent = 'โหมด Panoramic Merge: ลากคลุมกรอบที่ต้องการ (หรือคลิกปุ่ม Panoramic มุมขวาล่าง) แล้วค่อยๆ เลื่อนเมาส์!';
+      } else if (initialMode === 'scroll-down') {
+        banner.classList.add('mode-pano-banner');
+        bannerText.textContent = 'โหมดแคปเลื่อนลง: คลิกปุ่มสีเหลือง [แคปเลื่อนลงทั้งจอ ↓] ด้านล่าง หรือลากกรอบคลุมเฉพาะกล่องที่เลื่อนได้!';
+      } else if (initialMode === 'scroll-right') {
+        banner.classList.add('mode-pano-banner');
+        bannerText.textContent = 'โหมดแคปเลื่อนขวา: คลิกปุ่มสีเหลือง [แคปเลื่อนไปขวา →] ด้านขวา หรือลากกรอบคลุมเฉพาะตารางที่ต้องการ!';
+      }
+    }
+
+    function updateSelectionOverlayWidgets() {
+      if (uiState !== 'selected') {
+        selArrowDown.style.display = 'none';
+        selArrowRight.style.display = 'none';
+        selArrowPano.style.display = 'none';
+        selToolbar.style.display = 'none';
+        return;
+      }
+
+      const { x, y, w, h } = selRect;
+
+      // Bottom-center arrow (Scroll Down)
+      selArrowDown.style.display = 'flex';
+      selArrowDown.style.left = `${Math.round(x + w / 2 - 19)}px`;
+      selArrowDown.style.top = `${Math.round(Math.min(window.innerHeight - 44, y + h - 19))}px`;
+
+      // Right-center arrow (Scroll Right)
+      selArrowRight.style.display = 'flex';
+      selArrowRight.style.left = `${Math.round(Math.min(window.innerWidth - 44, x + w - 19))}px`;
+      selArrowRight.style.top = `${Math.round(y + h / 2 - 19)}px`;
+
+      // Bottom-right corner Panoramic button
+      selArrowPano.style.display = 'flex';
+      selArrowPano.style.left = `${Math.round(Math.min(window.innerWidth - 46, x + w - 20))}px`;
+      selArrowPano.style.top = `${Math.round(Math.min(window.innerHeight - 46, y + h - 20))}px`;
+
+      // Floating Selection Toolbar
+      selToolbar.style.display = 'flex';
+      const tbW = selToolbar.offsetWidth || 480;
+      const tbH = selToolbar.offsetHeight || 44;
+
+      let tbY = y + h + 28;
+      if (tbY + tbH > window.innerHeight - 12) {
+        tbY = y - tbH - 14;
+        if (tbY < 12) tbY = Math.max(12, y + h - tbH - 28);
+      }
+      let tbX = x + (w - tbW) / 2;
+      tbX = Math.max(12, Math.min(window.innerWidth - tbW - 12, tbX));
+
+      selToolbar.style.left = `${Math.round(tbX)}px`;
+      selToolbar.style.top = `${Math.round(tbY)}px`;
+    }
+
+    function render() {
+      const w = canvas.width;
+      const h = canvas.height;
+      ctx.clearRect(0, 0, w, h);
+
+      // In live scrolling / panoramic mode: NO frozen image, NO dark veil inside selection!
+      // Only draw an outer glowing guide border outside selRect so captured area stays 100% pure!
+      if (uiState === 'live') {
+        ctx.save();
+        ctx.strokeStyle = '#FFB300';
+        ctx.lineWidth = 3;
+        ctx.setLineDash([8, 6]);
+        ctx.strokeRect(
+          Math.max(1.5, selRect.x - 4),
+          Math.max(1.5, selRect.y - 4),
+          Math.min(w - 3, selRect.w + 8),
+          Math.min(h - 3, selRect.h + 8)
+        );
+        ctx.restore();
+        return;
+      }
+
+      if (!imgLoaded) return;
+
+      // 1. Draw frozen screenshot
+      ctx.drawImage(fullImg, 0, 0, w, h);
+
+      // 2. Dark veil
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.42)';
+      ctx.fillRect(0, 0, w, h);
+
+      if (uiState === 'dragging' || uiState === 'selected') {
+        const { x: selX, y: selY, w: selW, h: selH } = selRect;
+        if (selW > 0 && selH > 0) {
+          ctx.save();
+          ctx.beginPath();
+          ctx.rect(selX, selY, selW, selH);
+          ctx.clip();
+          ctx.drawImage(fullImg, 0, 0, w, h);
+          ctx.restore();
+
+          // Snagit Selection Border
+          ctx.save();
+          ctx.strokeStyle = uiState === 'selected' ? '#FFB300' : '#0066FF';
+          ctx.lineWidth = 2;
+          ctx.strokeRect(selX, selY, selW, selH);
+
+          // 8 Anchors
+          const anchorSize = 6;
+          ctx.fillStyle = '#FFFFFF';
+          const pts = [
+            [selX, selY], [selX + selW, selY],
+            [selX, selY + selH], [selX + selW, selY + selH],
+            [selX + selW / 2, selY], [selX + selW / 2, selY + selH],
+            [selX, selY + selH / 2], [selX + selW, selY + selH / 2]
+          ];
+          for (const [px, py] of pts) {
+            ctx.fillRect(px - 3, py - 3, anchorSize, anchorSize);
+          }
+
+          // Dimension badge at top-left of selection
+          const dimText = `${Math.round(selW * scaleFactor)} × ${Math.round(selH * scaleFactor)} px`;
+          ctx.font = '700 12px monospace';
+          const textWidth = ctx.measureText(dimText).width;
+          const badgeW = textWidth + 16;
+          const badgeH = 24;
+          let badgeY = selY - badgeH - 8;
+          if (badgeY < 8) badgeY = selY + 8;
+          let badgeX = Math.max(8, Math.min(w - badgeW - 8, selX));
+
+          ctx.fillStyle = uiState === 'selected' ? '#F59E0B' : '#0066FF';
+          ctx.beginPath();
+          ctx.roundRect(badgeX, badgeY, badgeW, badgeH, 6);
+          ctx.fill();
+
+          ctx.fillStyle = uiState === 'selected' ? '#0F172A' : '#FFFFFF';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(dimText, badgeX + badgeW / 2, badgeY + badgeH / 2);
+          ctx.restore();
+        }
+      } else {
+        // Hover crosshairs
+        ctx.save();
+        ctx.strokeStyle = 'rgba(255, 179, 0, 0.8)';
+        ctx.lineWidth = 1;
+        ctx.setLineDash([4, 4]);
+        ctx.beginPath();
+        ctx.moveTo(0, currentY);
+        ctx.lineTo(w, currentY);
+        ctx.moveTo(currentX, 0);
+        ctx.lineTo(currentX, h);
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+
+    function updateMagnifier(x, y) {
+      if (!imgLoaded || uiState !== 'idle') {
+        magnifier.style.display = 'none';
+        return;
+      }
+
+      let magX = x + 22;
+      let magY = y + 22;
+      if (magX + 130 > window.innerWidth) magX = x - 142;
+      if (magY + 130 > window.innerHeight) magY = y - 142;
+
+      magnifier.style.left = magX + 'px';
+      magnifier.style.top = magY + 'px';
+      magnifier.style.display = 'block';
+      magCoords.textContent = `X: ${Math.round(x * scaleFactor)}, Y: ${Math.round(y * scaleFactor)}`;
+
+      const zoomSize = 24;
+      const srcW = fullImg.naturalWidth;
+      const srcH = fullImg.naturalHeight;
+      const normX = (x / canvas.width) * srcW;
+      const normY = (y / canvas.height) * srcH;
+
+      magCtx.clearRect(0, 0, 120, 120);
+      magCtx.imageSmoothingEnabled = false;
+      magCtx.drawImage(fullImg, normX - zoomSize / 2, normY - zoomSize / 2, zoomSize, zoomSize, 0, 0, 120, 120);
+    }
+
+    // Immediate Static Region Crop & Finish
+    async function finishStaticCrop() {
+      if (!imgLoaded || selRect.w < 5 || selRect.h < 5) return;
+      const cropCanvas = document.createElement('canvas');
+      const cropW = Math.round(selRect.w * scaleFactor);
+      const cropH = Math.round(selRect.h * scaleFactor);
+      cropCanvas.width = cropW;
+      cropCanvas.height = cropH;
+
+      const cropCtx = cropCanvas.getContext('2d');
+      const srcW = fullImg.naturalWidth;
+      const srcH = fullImg.naturalHeight;
+
+      const cropSrcX = Math.round((selRect.x / canvas.width) * srcW);
+      const cropSrcY = Math.round((selRect.y / canvas.height) * srcH);
+      const cropSrcW = Math.round((selRect.w / canvas.width) * srcW);
+      const cropSrcH = Math.round((selRect.h / canvas.height) * srcH);
+
+      cropCtx.drawImage(fullImg, cropSrcX, cropSrcY, cropSrcW, cropSrcH, 0, 0, cropW, cropH);
+      const croppedDataUrl = cropCanvas.toDataURL('image/png');
+      if (window.snagitAPI && window.snagitAPI.finishSnip) {
+        await window.snagitAPI.finishSnip(croppedDataUrl);
+      }
+    }
+
+    // Grab current cropped frame from live desktop <video>
+    function grabLiveCropCanvas(cropBufferCanvas) {
+      if (!liveVideo || liveVideo.videoWidth === 0) return null;
+      const vw = liveVideo.videoWidth;
+      const vh = liveVideo.videoHeight;
+
+      const sx = Math.max(0, Math.round((selRect.x / window.innerWidth) * vw));
+      const sy = Math.max(0, Math.round((selRect.y / window.innerHeight) * vh));
+      const sw = Math.min(vw - sx, Math.max(16, Math.round((selRect.w / window.innerWidth) * vw)));
+      const sh = Math.min(vh - sy, Math.max(16, Math.round((selRect.h / window.innerHeight) * vh)));
+
+      if (!cropBufferCanvas) {
+        cropBufferCanvas = document.createElement('canvas');
+      }
+      if (cropBufferCanvas.width !== sw || cropBufferCanvas.height !== sh) {
+        cropBufferCanvas.width = sw;
+        cropBufferCanvas.height = sh;
+      }
+      const bCtx = cropBufferCanvas.getContext('2d', { willReadFrequently: true });
+      bCtx.drawImage(liveVideo, sx, sy, sw, sh, 0, 0, sw, sh);
+      return cropBufferCanvas;
+    }
+
+    // Measure average luma difference between two small sample strips to detect when smooth-scroll settles
+    function computeQuickDelta(imgDataA, imgDataB) {
+      if (!imgDataA || !imgDataB || imgDataA.length !== imgDataB.length) return 999;
+      let diff = 0;
+      let count = 0;
+      const step = 64; // Sample every 16th pixel
+      for (let i = 0; i < imgDataA.length; i += step) {
+        diff += Math.abs(imgDataA[i] - imgDataB[i]) + Math.abs(imgDataA[i + 1] - imgDataB[i + 1]);
+        count += 2;
+      }
+      return count > 0 ? diff / count : 0;
+    }
+
+    async function waitForScrollSettle(workCanvas, maxWaitMs = 420) {
+      await new Promise(r => setTimeout(r, 95));
+      let prevData = null;
+      const start = performance.now();
+
+      while (performance.now() - start < maxWaitMs) {
+        if (isLiveCancelled || isFinishingLive) break;
+        grabLiveCropCanvas(workCanvas);
+        const currData = workCanvas.getContext('2d', { willReadFrequently: true })
+          .getImageData(0, 0, workCanvas.width, workCanvas.height).data;
+
+        if (prevData) {
+          const delta = computeQuickDelta(prevData, currData);
+          if (delta < 0.85) {
+            // Smooth scroll animation has settled!
+            return workCanvas;
+          }
+        }
+        prevData = new Uint8ClampedArray(currData);
+        await new Promise(r => setTimeout(r, 55));
+      }
+
+      grabLiveCropCanvas(workCanvas);
+      return workCanvas;
+    }
+
+    function positionHudSmartly() {
+      // Position HUD away from selRect if possible (though setContentProtection already hides HUD from capture!)
+      liveHud.style.display = 'flex';
+      if (selRect.x > 310) {
+        liveHud.style.left = '18px';
+        liveHud.style.right = 'auto';
+        liveHud.style.top = '20px';
+      } else {
+        liveHud.style.right = '18px';
+        liveHud.style.left = 'auto';
+        liveHud.style.top = '20px';
+      }
+    }
+
+    /**
+     * Start Live Auto-Scroll ('vertical' | 'horizontal') or Interactive 'panoramic' Stitch
+     */
+    async function startLiveCaptureMode(mode, useFullScreen = false) {
+      if (uiState === 'live') return;
+
+      if (useFullScreen) {
+        selRect = {
+          x: 0,
+          y: 0,
+          w: window.innerWidth,
+          h: window.innerHeight
+        };
+      }
+
+      if (selRect.w < 40 || selRect.h < 40) return;
+
+      uiState = 'live';
+      document.body.className = 'mode-live';
+      banner.style.display = 'none';
+      fsArrowsWrap.style.display = 'none';
+      magnifier.style.display = 'none';
+      updateSelectionOverlayWidgets();
+      render();
+      positionHudSmartly();
+
+      const modeLabels = {
+        vertical: 'แคปเลื่อนลงอัตโนมัติ (↓)',
+        horizontal: 'แคปเลื่อนขวาอัตโนมัติ (→)',
+        panoramic: 'Panoramic Merge (เลื่อนเอง)'
+      };
+      hudModeTitle.textContent = modeLabels[mode] || 'กำลังต่อภาพ';
+      hudStatusMsg.className = 'hud-status-text';
+      hudStatusMsg.textContent = 'กำลังเชื่อมต่อสตรีมหน้าจอความละเอียดสูง...';
+
+      // Physical screen coordinates of the center of the selected region
+      const physCenterX = Math.round((screenBounds.x + selRect.x + selRect.w / 2) * scaleFactor);
+      const physCenterY = Math.round((screenBounds.y + selRect.y + selRect.h / 2) * scaleFactor);
+
+      if (window.snagitAPI && window.snagitAPI.enterLiveScrollMode) {
+        await window.snagitAPI.enterLiveScrollMode({
+          centerX: physCenterX,
+          centerY: physCenterY,
+          mode
+        });
+      }
+
+      // Open high-resolution live desktop video stream
+      try {
+        const targetW = Math.round(window.innerWidth * scaleFactor);
+        const targetH = Math.round(window.innerHeight * scaleFactor);
+
+        liveStream = await navigator.mediaDevices.getUserMedia({
+          audio: false,
+          video: {
+            mandatory: {
+              chromeMediaSource: 'desktop',
+              chromeMediaSourceId: sourceId || 'screen:0:0',
+              minWidth: targetW,
+              maxWidth: targetW,
+              minHeight: targetH,
+              maxHeight: targetH,
+              maxFrameRate: 30
+            }
+          }
+        });
+
+        liveVideo = document.createElement('video');
+        liveVideo.muted = true;
+        liveVideo.autoplay = true;
+        liveVideo.srcObject = liveStream;
+        await new Promise((resolve) => {
+          liveVideo.onloadedmetadata = () => {
+            liveVideo.play().then(resolve).catch(resolve);
+          };
+        });
+        // Give DWM 140ms to ensure dark veil is completely gone before Frame 0
+        await new Promise(r => setTimeout(r, 140));
+      } catch (err) {
+        console.error('Live stream error:', err);
+        cancelSnip();
+        return;
+      }
+
+      const workCanvas = grabLiveCropCanvas(null);
+      if (!workCanvas) {
+        cancelSnip();
+        return;
+      }
+
+      stitcher = new SnagitStitcher(workCanvas.width, workCanvas.height, mode);
+      stitcher.initFirstFrame(workCanvas);
+      stitcher.renderPreview(previewCanvas);
+      hudDimsLabel.textContent = `${stitcher.totalStitchedWidth} × ${stitcher.totalStitchedHeight} px`;
+
+      if (mode === 'panoramic') {
+        runPanoramicLoop(workCanvas);
+      } else {
+        await runAutoScrollLoop(mode, physCenterX, physCenterY, workCanvas);
+      }
+    }
+
+    // Fast full-frame sample (including scrollbar thumb!) to know with 100% certainty
+    // whether ANYTHING on screen is still moving vs truly reached the very bottom/right end!
+    function extractRawMotionSample(srcCanvas) {
+      const ctx2d = srcCanvas.getContext('2d', { willReadFrequently: true });
+      const data = ctx2d.getImageData(0, 0, srcCanvas.width, srcCanvas.height).data;
+      const sampleCount = Math.ceil(data.length / 48);
+      const out = new Uint8Array(sampleCount);
+      for (let i = 0, j = 0; i < data.length; i += 48, j++) {
+        out[j] = (data[i] * 77 + data[i + 1] * 150 + data[i + 2] * 29) >> 8;
+      }
+      return out;
+    }
+
+    function computeRawMotionDiff(a, b) {
+      if (!a || !b || a.length !== b.length) return 999;
+      let sum = 0;
+      for (let i = 0; i < a.length; i++) {
+        sum += Math.abs(a[i] - b[i]);
+      }
+      return sum / Math.max(1, a.length);
+    }
+
+    async function runAutoScrollLoop(direction, physX, physY, workCanvas) {
+      hudStatusMsg.className = 'hud-status-text';
+      hudStatusMsg.textContent = direction === 'vertical'
+        ? '🟢 กำลังไหลเลื่อนลงจนสุดหน้าอัตโนมัติ... (กด Enter หรือปุ่มเสร็จสิ้นเพื่อหยุดเมื่อไหร่ก็ได้)'
+        : '🟢 กำลังไหลเลื่อนไปขวาจนสุดขอบอัตโนมัติ... (กด Enter หรือปุ่มเสร็จสิ้นเพื่อหยุดเมื่อไหร่ก็ได้)';
+
+      let scrollStrategy = 0;
+      const maxStrategy = direction === 'horizontal' ? 2 : 1;
+
+      if (window.snagitAPI && window.snagitAPI.startContinuousScroll) {
+        await window.snagitAPI.startContinuousScroll({
+          x: physX,
+          y: physY,
+          direction,
+          strategy: scrollStrategy,
+          refocus: true
+        });
+      }
+
+      const loopStartTime = performance.now();
+      let lastRawMotionTime = performance.now();
+      let lastAcceptedTime = performance.now();
+      let prevRawSample = extractRawMotionSample(workCanvas);
+      let hasEverMoved = false;
+      let sentEndNudge = false;
+      let isProcessingTick = false;
+
+      panoPollTimer = setInterval(async () => {
+        if (isProcessingTick || isLiveCancelled || isFinishingLive || !liveVideo) return;
+        isProcessingTick = true;
+        try {
+          grabLiveCropCanvas(workCanvas);
+
+          // 1. Check raw screen + scrollbar motion so we NEVER stop while the page is still scrolling!
+          const currRawSample = extractRawMotionSample(workCanvas);
+          const rawDiff = computeRawMotionDiff(prevRawSample, currRawSample);
+          prevRawSample = currRawSample;
+
+          const now = performance.now();
+          if (rawDiff > 0.35) {
+            hasEverMoved = true;
+            lastRawMotionTime = now;
+            sentEndNudge = false;
+          }
+
+          // 2. Stitch newly scrolled content onto the growing canvas
+          const res = stitcher.addPanoramicFrame(workCanvas, false);
+
+          if (res.accepted) {
+            hasEverMoved = true;
+            lastAcceptedTime = now;
+            lastRawMotionTime = now;
+            stitcher.renderPreview(previewCanvas);
+            hudDimsLabel.textContent = `${res.width} × ${res.height} px`;
+            hudStatusMsg.className = 'hud-status-text';
+            hudStatusMsg.textContent = `🟢 กำลังไหลต่อภาพต่อเนื่อง (${res.width} × ${res.height} px) · กด Enter เพื่อหยุดได้ทุกเมื่อ`;
+
+            if (res.reachedLimit) {
+              await finishLiveStitch();
+              return;
+            }
+          } else if (rawDiff > 0.45 && (now - lastAcceptedTime > 520)) {
+            // Page IS actively scrolling (e.g. across a tall solid-color/blank section), keep stitcher synced!
+            const adv = stitcher.advanceAcrossBlankSection(workCanvas);
+            lastAcceptedTime = now;
+            if (adv) {
+              stitcher.renderPreview(previewCanvas);
+              hudDimsLabel.textContent = `${adv.width} × ${adv.height} px`;
+            }
+          }
+
+          const rawIdleMs = now - lastRawMotionTime;
+
+          // 3. If initial scroll strategy didn't move the app at all in first 750ms, try fallback strategy
+          if (!hasEverMoved && rawIdleMs > 750 && scrollStrategy < maxStrategy) {
+            scrollStrategy++;
+            lastRawMotionTime = now;
+            if (window.snagitAPI && window.snagitAPI.startContinuousScroll) {
+              await window.snagitAPI.startContinuousScroll({
+                x: physX,
+                y: physY,
+                direction,
+                strategy: scrollStrategy,
+                refocus: false
+              });
+            }
+            return;
+          }
+
+          // 4. Before concluding we hit the bottom, send one firm wheel nudge at 1100ms idle
+          // (handles lazy-loaded feeds or containers that pause briefly at section boundaries)
+          if (rawIdleMs > 1100 && !sentEndNudge && (now - loopStartTime > 1200)) {
+            sentEndNudge = true;
+            if (window.snagitAPI && window.snagitAPI.sendScrollStep) {
+              await window.snagitAPI.sendScrollStep({
+                x: physX,
+                y: physY,
+                direction,
+                strategy: scrollStrategy
+              });
+            }
+            return;
+          }
+
+          // 5. Only stop when the entire screen & scrollbar have been 100% motionless for 1850ms!
+          if (rawIdleMs > 1850 && (now - loopStartTime > 2000)) {
+            hudStatusMsg.className = 'hud-status-text';
+            hudStatusMsg.textContent = '✨ เลื่อนสุดขอบหน้าจอครบสมบูรณ์แล้ว! กำลังรวมภาพ...';
+            await finishLiveStitch();
+          }
+        } catch (err) {
+          console.warn('Smooth auto-scroll tick error:', err);
+        } finally {
+          isProcessingTick = false;
+        }
+      }, 60);
+    }
+
+    function runPanoramicLoop(workCanvas) {
+      hudStatusMsg.className = 'hud-status-text';
+      hudStatusMsg.textContent = '🟢 ค่อยๆ เลื่อนเมาส์ (ลง-ขึ้น หรือ ซ้าย-ขวา) ระบบกำลัง Merge ภาพรวมกันสดๆ!';
+
+      let isProcessingTick = false;
+      panoPollTimer = setInterval(() => {
+        if (isProcessingTick || isLiveCancelled || isFinishingLive || !liveVideo) return;
+        isProcessingTick = true;
+        try {
+          grabLiveCropCanvas(workCanvas);
+          const res = stitcher.addPanoramicFrame(workCanvas, false);
+
+          if (res.accepted) {
+            stitcher.renderPreview(previewCanvas);
+            hudDimsLabel.textContent = `${res.width} × ${res.height} px`;
+            hudStatusMsg.className = 'hud-status-text';
+            hudStatusMsg.textContent = `🟢 ต่อภาพสมูท! รวมแล้ว ${stitcher.frameCount} เฟรม (${res.width} × ${res.height} px)`;
+            if (res.reachedLimit) {
+              finishLiveStitch();
+            }
+          } else if (res.status === 'too_fast') {
+            hudStatusMsg.className = 'hud-status-text warn';
+            hudStatusMsg.textContent = '⚠️ เลื่อนเร็วไปนิด! ค่อยๆ เลื่อนช้าลงหรือถอยกลับเล็กน้อยเพื่อให้รอยต่อเชื่อมกัน';
+          }
+        } catch (err) {
+          console.warn('Panoramic tick error:', err);
+        } finally {
+          isProcessingTick = false;
+        }
+      }, 85);
+    }
+
+    async function finishLiveStitch() {
+      if (isFinishingLive || isLiveCancelled || !stitcher) return;
+      isFinishingLive = true;
+      if (panoPollTimer) {
+        clearInterval(panoPollTimer);
+        panoPollTimer = null;
+      }
+      if (window.snagitAPI && window.snagitAPI.stopContinuousScroll) {
+        await window.snagitAPI.stopContinuousScroll().catch(() => {});
+      }
+      hudStatusMsg.className = 'hud-status-text';
+      hudStatusMsg.textContent = '⏳ กำลังประมวลผลรวมภาพความละเอียดสูง...';
+
+      await new Promise(r => setTimeout(r, 60));
+      const finalCrop = grabLiveCropCanvas(null);
+      const mergedDataUrl = stitcher.finalize(finalCrop);
+      cleanupLiveMedia();
+
+      if (mergedDataUrl && window.snagitAPI && window.snagitAPI.finishSnip) {
+        await window.snagitAPI.finishSnip(mergedDataUrl);
+      } else {
+        cancelSnip();
+      }
+    }
+
+    // =========================================================
+    // MOUSE & KEYBOARD INTERACTIONS
+    // =========================================================
+    function isEventOnOverlayControls(e) {
+      return !!(
+        e.target.closest('.snagit-scroll-arrow') ||
+        e.target.closest('#selection-toolbar') ||
+        e.target.closest('#live-stitch-hud')
+      );
+    }
+
+    window.addEventListener('mousemove', (e) => {
+      currentX = e.clientX;
+      currentY = e.clientY;
+
+      // In live click-through mode, toggle interactivity ONLY when hovering the HUD buttons!
+      if (uiState === 'live') {
+        const r = liveHud.getBoundingClientRect();
+        const overHud = (
+          e.clientX >= r.left - 8 &&
+          e.clientX <= r.right + 8 &&
+          e.clientY >= r.top - 8 &&
+          e.clientY <= r.bottom + 8
+        );
+        if (overHud !== hudInteractiveState) {
+          hudInteractiveState = overHud;
+          if (window.snagitAPI && window.snagitAPI.setSnipperMouseIgnore) {
+            window.snagitAPI.setSnipperMouseIgnore(!overHud);
+          }
+        }
+        return;
+      }
+
+      if (uiState === 'dragging') {
+        selRect = {
+          x: Math.min(startX, currentX),
+          y: Math.min(startY, currentY),
+          w: Math.abs(currentX - startX),
+          h: Math.abs(currentY - startY)
+        };
+        render();
+      } else if (uiState === 'idle') {
+        updateMagnifier(currentX, currentY);
+        render();
+      }
+    });
+
+    window.addEventListener('mousedown', (e) => {
+      if (e.button !== 0 || uiState === 'live') return;
+      if (isEventOnOverlayControls(e)) return;
+
+      // Start fresh selection drag
+      uiState = 'dragging';
+      document.body.className = '';
+      fsArrowsWrap.style.display = 'none';
+      updateSelectionOverlayWidgets();
+
+      startX = e.clientX;
+      startY = e.clientY;
+      currentX = e.clientX;
+      currentY = e.clientY;
+      selRect = { x: startX, y: startY, w: 0, h: 0 };
+      magnifier.style.display = 'none';
+      render();
+    });
+
+    window.addEventListener('mouseup', async (e) => {
+      if (uiState !== 'dragging') return;
+
+      if (selRect.w > 10 && selRect.h > 10) {
+        // If launched explicitly in Panoramic, Scroll-Down, or Scroll-Right mode, start immediately on the chosen region!
+        if (initialMode === 'panoramic') {
+          startLiveCaptureMode('panoramic', false);
+          return;
+        }
+        if (initialMode === 'scroll-down') {
+          startLiveCaptureMode('vertical', false);
+          return;
+        }
+        if (initialMode === 'scroll-right') {
+          startLiveCaptureMode('horizontal', false);
+          return;
+        }
+
+        // Instant Snagit Image Capture: Drag & release immediately saves, copies to clipboard & opens in Editor!
+        uiState = 'idle';
+        await finishStaticCrop();
+      } else {
+        // Tiny click -> reset back to idle with fullscreen arrows
+        resetToIdle();
+      }
+    });
+
+    window.addEventListener('dblclick', (e) => {
+      if (uiState === 'selected' && !isEventOnOverlayControls(e)) {
+        finishStaticCrop();
+      }
+    });
+
+    function resetToIdle() {
+      uiState = 'idle';
+      document.body.className = '';
+      selRect = { x: 0, y: 0, w: 0, h: 0 };
+      fsArrowsWrap.style.display = 'block';
+      updateSelectionOverlayWidgets();
+      render();
+    }
+
+    // Wire Fullscreen Snagit Arrows
+    fsArrowDown.onclick = (e) => { e.stopPropagation(); startLiveCaptureMode('vertical', true); };
+    fsArrowRight.onclick = (e) => { e.stopPropagation(); startLiveCaptureMode('horizontal', true); };
+    fsArrowPano.onclick = (e) => { e.stopPropagation(); startLiveCaptureMode('panoramic', true); };
+
+    // Wire Region-Edge Snagit Arrows
+    selArrowDown.onclick = (e) => { e.stopPropagation(); startLiveCaptureMode('vertical', false); };
+    selArrowRight.onclick = (e) => { e.stopPropagation(); startLiveCaptureMode('horizontal', false); };
+    selArrowPano.onclick = (e) => { e.stopPropagation(); startLiveCaptureMode('panoramic', false); };
+
+    // Wire Floating Selection Toolbar Buttons
+    document.getElementById('btn-sel-static').onclick = (e) => { e.stopPropagation(); finishStaticCrop(); };
+    document.getElementById('btn-sel-down').onclick = (e) => { e.stopPropagation(); startLiveCaptureMode('vertical', false); };
+    document.getElementById('btn-sel-right').onclick = (e) => { e.stopPropagation(); startLiveCaptureMode('horizontal', false); };
+    document.getElementById('btn-sel-pano').onclick = (e) => { e.stopPropagation(); startLiveCaptureMode('panoramic', false); };
+    document.getElementById('btn-sel-reset').onclick = (e) => { e.stopPropagation(); resetToIdle(); };
+
+    // Wire Live HUD Buttons
+    document.getElementById('btn-live-finish').onclick = (e) => { e.stopPropagation(); finishLiveStitch(); };
+    document.getElementById('btn-live-cancel').onclick = (e) => { e.stopPropagation(); cancelSnip(); };
+
+    // Keyboard Shortcuts
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        cancelSnip();
+      } else if (e.key === 'Enter' || e.key === ' ') {
+        if (uiState === 'selected') {
+          e.preventDefault();
+          finishStaticCrop();
+        } else if (uiState === 'live') {
+          e.preventDefault();
+          finishLiveStitch();
+        }
+      }
+    });
+
+    window.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+      if (uiState === 'selected') {
+        resetToIdle();
+      } else if (uiState !== 'live') {
+        cancelSnip();
+      }
+    });
+
+    init();
+  </script>
+</body>
+
+</html>

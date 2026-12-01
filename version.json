@@ -1,0 +1,13 @@
+{
+    "version":  "1.2.1",
+    "releaseDate":  "2026-12-01",
+    "repo":  "wiraphong-work/SnapFlow",
+    "branch":  "main",
+    "changelog":  [
+                      "Rebrand to SnapFlow v1.2.1 \u0026 GitHub Auto-Update ready",
+                      "รีแบรนด์โปรแกรมเป็น SnapFlow พร้อมเชื่อมต่อระบบ Auto-Update ผ่าน GitHub (wiraphong-work/SnapFlow)",
+                      "ปรับโหมดแคปภาพให้ลากแล้วปล่อยบันทึกและคัดลอกลงคลิปบอร์ดทันที พร้อมลูกศรเลื่อน ↓ → เรืองแสง",
+                      "เพิ่มระบบขยายและหดกรอบภาพอัตโนมัติ (Smart Auto-Shrink Canvas) และปุ่มพอดีภาพตัดขอบขาว",
+                      "เพิ่มติ่งลัดขอบจอธีมสว่างและแถบควบคุมอัดวิดีโอลอยตัวที่ไม่ติดเข้าไปในคลิป"
+                  ]
+}
