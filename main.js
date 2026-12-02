@@ -8,6 +8,7 @@ const {
   nativeImage,
   dialog,
   screen,
+  shell,
   globalShortcut,
   Tray,
   Menu
@@ -875,6 +876,51 @@ function restoreOverlayStateAfterSnip() {
   }
 }
 
+// Helper: Detect the active display under the mouse cursor & capture its exact desktop source
+async function captureDisplayUnderCursor() {
+  const cursorPt = screen.getCursorScreenPoint();
+  const targetDisplay = screen.getDisplayNearestPoint(cursorPt) || screen.getPrimaryDisplay();
+  const allDisplays = screen.getAllDisplays();
+  const scale = targetDisplay.scaleFactor || 1;
+  const { width, height } = targetDisplay.bounds;
+
+  const sources = await desktopCapturer.getSources({
+    types: ['screen'],
+    thumbnailSize: {
+      width: Math.round(width * scale),
+      height: Math.round(height * scale)
+    }
+  });
+
+  if (!sources || sources.length === 0) {
+    return { targetDisplay, scale, source: null };
+  }
+
+  // 1. Exact display_id match (works across all Windows multi-monitor setups)
+  let matched = sources.find((s) => String(s.display_id) === String(targetDisplay.id));
+  // 2. Fallback: match by display index in getAllDisplays()
+  if (!matched) {
+    const dispIdx = allDisplays.findIndex((d) => d.id === targetDisplay.id);
+    if (dispIdx >= 0 && sources[dispIdx]) {
+      matched = sources[dispIdx];
+    }
+  }
+  // 3. Final fallback
+  if (!matched) matched = sources[0];
+
+  debugLog('Active display capture:', {
+    cursorPt,
+    displayId: targetDisplay.id,
+    bounds: targetDisplay.bounds,
+    scale,
+    matchedSourceId: matched ? matched.id : null,
+    matchedDisplayId: matched ? matched.display_id : null,
+    totalSources: sources.length
+  });
+
+  return { targetDisplay, scale, source: matched };
+}
+
 async function captureQuickFullscreenDirect() {
   try {
     if (widgetWindow && !widgetWindow.isDestroyed() && widgetWindow.isVisible()) {
@@ -885,22 +931,12 @@ async function captureQuickFullscreenDirect() {
     }
     await new Promise((r) => setTimeout(r, 220));
 
-    const primaryDisplay = screen.getPrimaryDisplay();
-    const scale = primaryDisplay.scaleFactor || 1;
-    const { width, height } = primaryDisplay.bounds;
-
-    const sources = await desktopCapturer.getSources({
-      types: ['screen'],
-      thumbnailSize: {
-        width: Math.round(width * scale),
-        height: Math.round(height * scale)
-      }
-    });
+    const { source } = await captureDisplayUnderCursor();
 
     restoreOverlayStateAfterSnip();
 
-    if (sources.length > 0 && !sources[0].thumbnail.isEmpty()) {
-      const dataUrl = sources[0].thumbnail.toDataURL();
+    if (source && !source.thumbnail.isEmpty()) {
+      const dataUrl = source.thumbnail.toDataURL();
       await writeImageToClipboard(dataUrl);
       if (!mainWindow) {
         createWindow(false);
@@ -936,19 +972,10 @@ async function startDesktopSnipFlow(initialMode = 'all-in-one') {
     // Pre-warm WinScroll helper in background so clicking yellow scroll arrows is instant
     ensureWinScrollHelper().catch(() => { });
 
-    const primaryDisplay = screen.getPrimaryDisplay();
-    const scale = primaryDisplay.scaleFactor || 1;
-    const { width, height } = primaryDisplay.bounds;
+    // Capture the exact monitor where the mouse cursor currently resides (multi-monitor support!)
+    const { targetDisplay, scale, source } = await captureDisplayUnderCursor();
 
-    const sources = await desktopCapturer.getSources({
-      types: ['screen'],
-      thumbnailSize: {
-        width: Math.round(width * scale),
-        height: Math.round(height * scale)
-      }
-    });
-
-    if (sources.length === 0 || sources[0].thumbnail.isEmpty()) {
+    if (!source || source.thumbnail.isEmpty()) {
       console.warn('desktopCapturer returned no sources or empty thumbnail');
       restoreOverlayStateAfterSnip();
       if (mainWindow && wasMainVisibleBeforeSnip) {
@@ -959,9 +986,9 @@ async function startDesktopSnipFlow(initialMode = 'all-in-one') {
     }
 
     currentSnipData = {
-      image: sources[0].thumbnail.toDataURL(),
-      sourceId: sources[0].id,
-      bounds: primaryDisplay.bounds,
+      image: source.thumbnail.toDataURL(),
+      sourceId: source.id,
+      bounds: targetDisplay.bounds,
       scale: scale,
       initialMode: initialMode || 'all-in-one'
     };
@@ -971,19 +998,22 @@ async function startDesktopSnipFlow(initialMode = 'all-in-one') {
       snipperWindow = null;
     }
 
+    // Use explicit bounds + screen-saver alwaysOnTop (fullscreen: false) so Windows multi-monitor
+    // never snaps the overlay back to the primary display!
     snipperWindow = new BrowserWindow({
-      x: primaryDisplay.bounds.x,
-      y: primaryDisplay.bounds.y,
-      width: primaryDisplay.bounds.width,
-      height: primaryDisplay.bounds.height,
+      x: targetDisplay.bounds.x,
+      y: targetDisplay.bounds.y,
+      width: targetDisplay.bounds.width,
+      height: targetDisplay.bounds.height,
       frame: false,
       transparent: true,
       alwaysOnTop: true,
-      fullscreen: true,
+      fullscreen: false,
       skipTaskbar: true,
       resizable: false,
       movable: false,
       hasShadow: false,
+      enableLargerThanScreen: true,
       webPreferences: {
         preload: path.join(__dirname, 'preload.js'),
         contextIsolation: true,
@@ -991,7 +1021,19 @@ async function startDesktopSnipFlow(initialMode = 'all-in-one') {
       }
     });
 
+    try {
+      snipperWindow.setBounds(targetDisplay.bounds);
+      snipperWindow.setAlwaysOnTop(true, 'screen-saver');
+    } catch (_) { }
+
     snipperWindow.loadFile(path.join(__dirname, 'src', 'snipper.html'));
+    snipperWindow.once('ready-to-show', () => {
+      if (snipperWindow && !snipperWindow.isDestroyed()) {
+        try { snipperWindow.setBounds(targetDisplay.bounds); } catch (_) { }
+        snipperWindow.show();
+        snipperWindow.focus();
+      }
+    });
 
     snipperWindow.on('closed', () => {
       snipperWindow = null;
@@ -1052,6 +1094,18 @@ function ensureDefaultAutoStartOnce() {
 
 ipcMain.handle('get-language', () => {
   return readAppLanguage();
+});
+
+ipcMain.handle('open-external-url', async (event, url) => {
+  try {
+    if (typeof url === 'string' && /^https:\/\//i.test(url.trim())) {
+      await shell.openExternal(url.trim());
+      return { success: true };
+    }
+    return { success: false, error: 'Invalid URL' };
+  } catch (err) {
+    return { success: false, error: err.message };
+  }
 });
 
 ipcMain.handle('set-language', (event, lang) => {

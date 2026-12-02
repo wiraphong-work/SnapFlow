@@ -767,9 +767,14 @@ class SnagitEditor {
       const w = this.currentX - this.startX;
       const h = this.currentY - this.startY;
       if (Math.abs(w) > 10 && Math.abs(h) > 10) {
-        this.annotations.push(new BlurAnnotation(this.startX, this.startY, w, h, opts));
+        const blurAnn = new BlurAnnotation(this.startX, this.startY, w, h, opts);
+        this.deselectAll();
+        blurAnn.selected = true;
+        this.selectedAnnotation = blurAnn;
+        this.annotations.push(blurAnn);
         this.syncCanvasToContentBounds(24);
         this.saveState();
+        this.updateSelectionUI();
       }
     } else if (this.activeTool === 'crop') {
       const minX = Math.round(Math.min(this.startX, this.currentX));
@@ -1238,93 +1243,112 @@ class SnagitEditor {
     }
   }
 
-  // Crop image to rectangular bounds
-  applyCrop(x, y, w, h) {
-    if (!this.bgImage || w <= 0 || h <= 0) return;
-    const currentData = this.exportToDataURL('image/png');
-    const img = new Image();
-    img.onload = () => {
-      const offCanvas = document.createElement('canvas');
-      offCanvas.width = w;
-      offCanvas.height = h;
-      const offCtx = offCanvas.getContext('2d');
-      offCtx.drawImage(img, x, y, w, h, 0, 0, w, h);
-      this.loadImage(offCanvas.toDataURL('image/png'));
-    };
-    img.src = currentData;
-  }
-
-  // Cut Out a slice and stitch remaining sections together
+  // Cut Out a horizontal slice and stitch remaining sections together (preserves Undo/Redo history!)
   applyCutOut(minY, maxY, cutStyle = 'torn') {
     if (!this.bgImage) return;
-    const cutH = maxY - minY;
+    const cutY1 = Math.max(0, Math.round(minY));
+    const cutY2 = Math.min(this.canvas.height, Math.round(maxY));
+    const cutH = cutY2 - cutY1;
     if (cutH <= 5 || cutH >= this.canvas.height) return;
 
-    const currentData = this.exportToDataURL('image/png');
-    const img = new Image();
-    img.onload = () => {
-      const newW = this.canvas.width;
-      const newH = this.canvas.height - cutH;
-      const offCanvas = document.createElement('canvas');
-      offCanvas.width = newW;
-      offCanvas.height = newH;
-      const offCtx = offCanvas.getContext('2d');
+    const newW = this.canvas.width;
+    const newH = this.canvas.height - cutH;
+    const offCanvas = document.createElement('canvas');
+    offCanvas.width = newW;
+    offCanvas.height = newH;
+    const offCtx = offCanvas.getContext('2d');
 
-      // Top part: 0 to minY
-      offCtx.drawImage(img, 0, 0, newW, minY, 0, 0, newW, minY);
+    // Top part: 0 to cutY1
+    if (cutY1 > 0) {
+      offCtx.drawImage(this.bgImage, 0, 0, newW, cutY1, 0, 0, newW, cutY1);
+    }
 
-      // Bottom part: maxY to height -> placed at minY
-      const bottomH = this.canvas.height - maxY;
-      offCtx.drawImage(img, 0, maxY, newW, bottomH, 0, minY, newW, bottomH);
+    // Bottom part: cutY2 to height -> placed at cutY1
+    const bottomH = this.canvas.height - cutY2;
+    if (bottomH > 0) {
+      offCtx.drawImage(this.bgImage, 0, cutY2, newW, bottomH, 0, cutY1, newW, bottomH);
+    }
 
-      // Decorative seam at cut junction
-      if (cutStyle === 'torn') {
-        offCtx.save();
-        offCtx.shadowColor = 'rgba(0, 0, 0, 0.4)';
-        offCtx.shadowBlur = 5;
-        offCtx.shadowOffsetY = 2;
-        offCtx.strokeStyle = 'rgba(255, 255, 255, 0.95)';
-        offCtx.lineWidth = 2.5;
-        offCtx.beginPath();
-        const toothW = 12;
-        let x = 0;
-        let up = false;
-        offCtx.moveTo(0, minY);
-        while (x < newW) {
-          x += toothW;
-          up = !up;
-          offCtx.lineTo(x, minY + (up ? 4 : -4));
-        }
-        offCtx.stroke();
-        offCtx.restore();
-      } else if (cutStyle === 'wave') {
-        offCtx.save();
-        offCtx.strokeStyle = 'rgba(255, 255, 255, 0.9)';
-        offCtx.lineWidth = 2;
-        offCtx.beginPath();
-        const wavelength = 24;
-        offCtx.moveTo(0, minY);
-        for (let x = 0; x < newW; x += wavelength) {
-          offCtx.quadraticCurveTo(x + wavelength / 4, minY - 4, x + wavelength / 2, minY);
-          offCtx.quadraticCurveTo(x + (wavelength * 3) / 4, minY + 4, x + wavelength, minY);
-        }
-        offCtx.stroke();
-        offCtx.restore();
-      } else {
-        offCtx.save();
-        offCtx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
-        offCtx.lineWidth = 1.5;
-        offCtx.setLineDash([6, 6]);
-        offCtx.beginPath();
-        offCtx.moveTo(0, minY);
-        offCtx.lineTo(newW, minY);
-        offCtx.stroke();
-        offCtx.restore();
+    // Decorative seam at cut junction
+    if (cutStyle === 'torn') {
+      offCtx.save();
+      offCtx.shadowColor = 'rgba(0, 0, 0, 0.4)';
+      offCtx.shadowBlur = 5;
+      offCtx.shadowOffsetY = 2;
+      offCtx.strokeStyle = 'rgba(255, 255, 255, 0.95)';
+      offCtx.lineWidth = 2.5;
+      offCtx.beginPath();
+      const toothW = 12;
+      let x = 0;
+      let up = false;
+      offCtx.moveTo(0, cutY1);
+      while (x < newW) {
+        x += toothW;
+        up = !up;
+        offCtx.lineTo(x, cutY1 + (up ? 4 : -4));
       }
+      offCtx.stroke();
+      offCtx.restore();
+    } else if (cutStyle === 'wave') {
+      offCtx.save();
+      offCtx.strokeStyle = 'rgba(255, 255, 255, 0.9)';
+      offCtx.lineWidth = 2;
+      offCtx.beginPath();
+      const wavelength = 24;
+      offCtx.moveTo(0, cutY1);
+      for (let x = 0; x < newW; x += wavelength) {
+        offCtx.quadraticCurveTo(x + wavelength / 4, cutY1 - 4, x + wavelength / 2, cutY1);
+        offCtx.quadraticCurveTo(x + (wavelength * 3) / 4, cutY1 + 4, x + wavelength, cutY1);
+      }
+      offCtx.stroke();
+      offCtx.restore();
+    } else {
+      offCtx.save();
+      offCtx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+      offCtx.lineWidth = 1.5;
+      offCtx.setLineDash([6, 6]);
+      offCtx.beginPath();
+      offCtx.moveTo(0, cutY1);
+      offCtx.lineTo(newW, cutY1);
+      offCtx.stroke();
+      offCtx.restore();
+    }
 
-      this.loadImage(offCanvas.toDataURL('image/png'));
+    // Adjust existing annotations cleanly (remove items fully inside cut band, shift items below up by -cutH)
+    const nextAnnotations = [];
+    for (const ann of this.annotations) {
+      const b = this.getAnnotationBounds(ann);
+      if (b && b.top >= cutY1 && b.bottom <= cutY2) {
+        continue;
+      }
+      const cloned = Object.assign(Object.create(Object.getPrototypeOf(ann)), ann);
+      if (b && b.top >= cutY2 && typeof cloned.translate === 'function') {
+        cloned.translate(0, -cutH);
+      }
+      nextAnnotations.push(cloned);
+    }
+
+    const cutImg = new Image();
+    cutImg.onload = () => {
+      this.bgImage = cutImg;
+      this.coreImage = cutImg;
+      this.coreBounds = { x: 0, y: 0, width: newW, height: newH };
+      this.manualMargin = { top: 0, right: 0, bottom: 0, left: 0 };
+      this.isPlainBackdrop = false;
+      this.canvas.width = newW;
+      this.canvas.height = newH;
+      this.annotations = nextAnnotations;
+      this.selectedAnnotation = null;
+
+      const resBadge = document.getElementById('badge-resolution');
+      if (resBadge) resBadge.textContent = `${newW} × ${newH} px`;
+
+      this.saveState();
+      this.fitToScreen();
+      this.render();
+      this.updateSelectionUI();
     };
-    img.src = currentData;
+    cutImg.src = offCanvas.toDataURL('image/png');
   }
 
   // Export full flattened image with background and annotations

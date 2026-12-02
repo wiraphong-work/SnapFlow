@@ -50,6 +50,9 @@
           <input type="checkbox" id="chk-oneclick-widget" checked>
           <span data-i18n="titlebar.quickBar">📌 แถบเมนูด่วน</span>
         </label>
+        <button class="titlebar-btn-settings" id="btn-report-issue" data-i18n-title="titlebar.reportIssueTitle" title="แจ้งบั๊กหรือเสนอฟีเจอร์ใหม่บน GitHub Issues">
+          <span data-i18n="titlebar.reportIssue">🐛 แจ้ง Issue</span>
+        </button>
         <button class="lang-toggle-btn" id="btn-lang-toggle" data-i18n-title="titlebar.langTitle" title="สลับภาษา ไทย / English">
           <span>🌐</span>
           <span id="lbl-lang-toggle">TH</span>
@@ -318,12 +321,13 @@
       <button class="btn-micro" id="btn-reset-step" data-i18n="opt.resetStep">เริ่มนับ #1</button>
     </div>
 
-    <!-- Blur Tool Specific: Blur strength -->
+    <!-- Blur Tool Specific: Blur / Privacy Mask mode & strength -->
     <div class="opt-group" id="group-blur-options" style="display: none;">
       <span class="opt-title" data-i18n="opt.blurStyle">แบบเซ็นเซอร์:</span>
       <select class="styled-select" id="select-blur-type">
         <option value="pixelate" data-i18n="opt.blurPixelate">โมเสก (Pixelate)</option>
         <option value="smooth" data-i18n="opt.blurSmooth">เบลอเนียน (Smooth Blur)</option>
+        <option value="solid" data-i18n="opt.blurSolid">ปิดทึบสนิท (Solid Mask - แนะนำสำหรับข้อมูลลับ)</option>
       </select>
       <span class="opt-title" data-i18n="opt.blurStrength">ความเบลอ:</span>
       <input type="range" class="range-slider" id="slider-blur-strength" min="6" max="32" value="14">

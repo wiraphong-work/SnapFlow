@@ -102,6 +102,18 @@ class SnagitApp {
       if (maxBtn) maxBtn.onclick = () => window.snagitAPI.maximize();
       if (closeBtn) closeBtn.onclick = () => window.snagitAPI.close();
     }
+
+    const btnReportIssue = document.getElementById('btn-report-issue');
+    if (btnReportIssue) {
+      btnReportIssue.onclick = async () => {
+        const issueUrl = 'https://github.com/wiraphong-work/SnapFlow/issues/new';
+        if (window.snagitAPI && window.snagitAPI.openExternalUrl) {
+          await window.snagitAPI.openExternalUrl(issueUrl);
+        } else {
+          window.open(issueUrl, '_blank');
+        }
+      };
+    }
   }
 
   async setupAutoStart() {
@@ -600,6 +612,9 @@ class SnagitApp {
         // If an item is selected, update its color immediately!
         if (this.editor.selectedAnnotation) {
           this.editor.selectedAnnotation.color = color;
+          if (this.editor.selectedAnnotation.type === 'blur') {
+            this.editor.selectedAnnotation.maskColor = color;
+          }
           this.editor.saveState();
           this.editor.render();
         }
@@ -613,6 +628,9 @@ class SnagitApp {
 
       if (this.editor.selectedAnnotation) {
         this.editor.selectedAnnotation.color = color;
+        if (this.editor.selectedAnnotation.type === 'blur') {
+          this.editor.selectedAnnotation.maskColor = color;
+        }
         this.editor.saveState();
         this.editor.render();
       }
@@ -690,16 +708,35 @@ class SnagitApp {
       this.showToast('รีเซ็ตลำดับตัวเลขกลับเป็น #1 แล้ว');
     };
 
-    // Blur type & strength
+    // Blur type & strength (also live-updates selected Blur / Privacy Mask!)
     const blurTypeSelect = document.getElementById('select-blur-type');
     const blurSlider = document.getElementById('slider-blur-strength');
 
-    blurTypeSelect.onchange = (e) => {
-      this.editor.blurType = e.target.value;
-    };
-    blurSlider.oninput = (e) => {
-      this.editor.blurRadius = parseInt(e.target.value, 10);
-    };
+    if (blurTypeSelect) {
+      blurTypeSelect.onchange = (e) => {
+        this.editor.blurType = e.target.value;
+        if (blurSlider) {
+          blurSlider.disabled = (e.target.value === 'solid');
+          blurSlider.style.opacity = (e.target.value === 'solid') ? '0.45' : '1';
+        }
+        if (this.editor.selectedAnnotation && this.editor.selectedAnnotation.type === 'blur') {
+          this.editor.selectedAnnotation.blurType = e.target.value;
+          this.editor.saveState();
+          this.editor.render();
+        }
+      };
+    }
+    if (blurSlider) {
+      blurSlider.oninput = (e) => {
+        const val = parseInt(e.target.value, 10);
+        this.editor.blurRadius = val;
+        if (this.editor.selectedAnnotation && this.editor.selectedAnnotation.type === 'blur') {
+          this.editor.selectedAnnotation.radius = val;
+          this.editor.saveState();
+          this.editor.render();
+        }
+      };
+    }
 
     // Fill checkbox
     const fillChk = document.getElementById('chk-fill-shape');
@@ -1216,6 +1253,18 @@ class SnagitApp {
         const prevSep = strokeGroup.previousElementSibling;
         if (prevSep && prevSep.classList.contains('opt-separator')) {
           prevSep.style.display = hideStroke ? 'none' : 'block';
+        }
+      }
+      if (ann.type === 'blur') {
+        const blurGroup = document.getElementById('group-blur-options');
+        const blurSel = document.getElementById('select-blur-type');
+        const blurSld = document.getElementById('slider-blur-strength');
+        if (blurGroup) blurGroup.style.display = 'flex';
+        if (blurSel && ann.blurType) blurSel.value = ann.blurType;
+        if (blurSld) {
+          if (typeof ann.radius === 'number') blurSld.value = ann.radius;
+          blurSld.disabled = (ann.blurType === 'solid');
+          blurSld.style.opacity = (ann.blurType === 'solid') ? '0.45' : '1';
         }
       }
       if (ann.type === 'text' || ann.type === 'callout') {

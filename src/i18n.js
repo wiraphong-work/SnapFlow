@@ -13,6 +13,8 @@
       'titlebar.updatesTitle': 'ตรวจสอบอัปเดตหรือสลับเวอร์ชันจาก GitHub',
       'titlebar.quickBar': '📌 แถบเมนูด่วน',
       'titlebar.quickBarTitle': 'แสดงแถบเมนูด่วนขอบจอ (Quick Bar) เพื่อเรียกใช้โหมดแคปภาพและต่อภาพได้ทันที',
+      'titlebar.reportIssue': '🐛 แจ้ง Issue',
+      'titlebar.reportIssueTitle': 'แจ้งบั๊กหรือเสนอฟีเจอร์ใหม่บน GitHub Issues',
       'titlebar.langTitle': 'สลับภาษา ไทย / English',
 
       // Navbar
@@ -50,6 +52,7 @@
       'opt.blurStyle': 'แบบเซ็นเซอร์:',
       'opt.blurPixelate': 'โมเสก (Pixelate)',
       'opt.blurSmooth': 'เบลอเนียน (Smooth Blur)',
+      'opt.blurSolid': 'ปิดทึบสนิท (Solid Mask - ข้อมูลลับ)',
       'opt.blurStrength': 'ความเบลอ:',
       'opt.magnifyScale': 'กำลังขยาย:',
       'opt.magnifyShape': 'ทรงแว่น:',
@@ -197,6 +200,8 @@
       'titlebar.updatesTitle': 'Check for updates or switch versions via GitHub',
       'titlebar.quickBar': '📌 Quick Bar',
       'titlebar.quickBarTitle': 'Show floating edge Quick Bar for instant screen capture & scrolling stitch',
+      'titlebar.reportIssue': '🐛 Report Issue',
+      'titlebar.reportIssueTitle': 'Report a bug or request a feature on GitHub Issues',
       'titlebar.langTitle': 'Switch language (TH / EN)',
 
       // Navbar
@@ -231,9 +236,10 @@
       'opt.size': 'Size:',
       'opt.nextStep': 'Next #:',
       'opt.resetStep': 'Reset #1',
-      'opt.blurStyle': 'Blur Type:',
+      'opt.blurStyle': 'Mask Mode:',
       'opt.blurPixelate': 'Pixelate (Mosaic)',
       'opt.blurSmooth': 'Smooth Blur',
+      'opt.blurSolid': 'Solid Mask (Irreversible)',
       'opt.blurStrength': 'Strength:',
       'opt.magnifyScale': 'Zoom:',
       'opt.magnifyShape': 'Shape:',

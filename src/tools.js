@@ -699,7 +699,7 @@ class TextAnnotation extends AnnotationItem {
   }
 }
 
-// 9. BLUR / PIXELATE CENSOR
+// 9. BLUR / PIXELATE / SOLID PRIVACY MASK
 class BlurAnnotation extends AnnotationItem {
   constructor(x, y, width, height, options = {}) {
     super('blur', options);
@@ -707,8 +707,9 @@ class BlurAnnotation extends AnnotationItem {
     this.y = Math.min(y, y + height);
     this.width = Math.abs(width);
     this.height = Math.abs(height);
-    this.blurType = options.blurType || 'pixelate'; // 'pixelate' or 'smooth'
+    this.blurType = options.blurType || 'pixelate'; // 'pixelate' | 'smooth' | 'solid'
     this.radius = options.radius || 12;
+    this.maskColor = options.maskColor || '#0F172A';
   }
 
   translate(dx, dy) {
@@ -739,7 +740,11 @@ class BlurAnnotation extends AnnotationItem {
     ctx.rect(this.x, this.y, this.width, this.height);
     ctx.clip();
 
-    if (this.blurType === 'pixelate') {
+    if (this.blurType === 'solid') {
+      // Irreversible Solid Privacy Mask (recommended for passwords, API keys, PII)
+      ctx.fillStyle = this.maskColor || '#0F172A';
+      ctx.fillRect(this.x, this.y, this.width, this.height);
+    } else if (this.blurType === 'pixelate') {
       // Pixelate effect by downscaling and upscaling the region
       const sampleSize = Math.max(4, this.radius);
       const sampleW = Math.max(1, Math.floor(this.width / sampleSize));
@@ -765,17 +770,17 @@ class BlurAnnotation extends AnnotationItem {
 
     ctx.restore();
 
-    // Border around blurred region
-    ctx.save();
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
-    ctx.lineWidth = 1;
-    ctx.setLineDash([4, 4]);
-    ctx.strokeRect(this.x, this.y, this.width, this.height);
-
+    // Only draw dashed selection guide & handles while selected (never baked into exported images!)
     if (this.selected) {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(0, 102, 255, 0.75)';
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([4, 4]);
+      ctx.strokeRect(this.x, this.y, this.width, this.height);
+      ctx.setLineDash([]);
       draw8BoxHandles(ctx, this.x, this.y, this.width, this.height, { centerAnchor: true, rotationHandle: false });
+      ctx.restore();
     }
-    ctx.restore();
   }
 }
 

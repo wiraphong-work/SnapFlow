@@ -90,9 +90,10 @@ contextBridge.exposeInMainWorld('snagitAPI', {
   saveFileDialog: (options) => ipcRenderer.invoke('save-file-dialog', options),
   writeFile: (options) => ipcRenderer.invoke('write-file', options),
 
-  // Language (TH / EN)
+  // Language (TH / EN) & External Links (e.g. Report Issue)
   getLanguage: () => ipcRenderer.invoke('get-language'),
   setLanguage: (lang) => ipcRenderer.invoke('set-language', lang),
+  openExternalUrl: (url) => ipcRenderer.invoke('open-external-url', url),
   onLanguageChanged: (callback) => {
     ipcRenderer.on('language-changed', (event, lang) => callback(lang));
   },
