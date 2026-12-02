@@ -938,25 +938,23 @@
       magCtx.drawImage(fullImg, normX - zoomSize / 2, normY - zoomSize / 2, zoomSize, zoomSize, 0, 0, 120, 120);
     }
 
-    // Immediate Static Region Crop & Finish
+    // Immediate Static Region Crop & Finish (1:1 native pixel fidelity across mixed-DPI monitors)
     async function finishStaticCrop() {
       if (!imgLoaded || selRect.w < 5 || selRect.h < 5) return;
-      const cropCanvas = document.createElement('canvas');
-      const cropW = Math.round(selRect.w * scaleFactor);
-      const cropH = Math.round(selRect.h * scaleFactor);
-      cropCanvas.width = cropW;
-      cropCanvas.height = cropH;
-
-      const cropCtx = cropCanvas.getContext('2d');
       const srcW = fullImg.naturalWidth;
       const srcH = fullImg.naturalHeight;
 
-      const cropSrcX = Math.round((selRect.x / canvas.width) * srcW);
-      const cropSrcY = Math.round((selRect.y / canvas.height) * srcH);
-      const cropSrcW = Math.round((selRect.w / canvas.width) * srcW);
-      const cropSrcH = Math.round((selRect.h / canvas.height) * srcH);
+      const cropSrcX = Math.max(0, Math.round((selRect.x / canvas.width) * srcW));
+      const cropSrcY = Math.max(0, Math.round((selRect.y / canvas.height) * srcH));
+      const cropSrcW = Math.max(1, Math.min(srcW - cropSrcX, Math.round((selRect.w / canvas.width) * srcW)));
+      const cropSrcH = Math.max(1, Math.min(srcH - cropSrcY, Math.round((selRect.h / canvas.height) * srcH)));
 
-      cropCtx.drawImage(fullImg, cropSrcX, cropSrcY, cropSrcW, cropSrcH, 0, 0, cropW, cropH);
+      const cropCanvas = document.createElement('canvas');
+      cropCanvas.width = cropSrcW;
+      cropCanvas.height = cropSrcH;
+
+      const cropCtx = cropCanvas.getContext('2d');
+      cropCtx.drawImage(fullImg, cropSrcX, cropSrcY, cropSrcW, cropSrcH, 0, 0, cropSrcW, cropSrcH);
       const croppedDataUrl = cropCanvas.toDataURL('image/png');
       if (window.snagitAPI && window.snagitAPI.finishSnip) {
         await window.snagitAPI.finishSnip(croppedDataUrl);

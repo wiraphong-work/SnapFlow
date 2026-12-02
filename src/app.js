@@ -1088,10 +1088,16 @@ class SnagitApp {
 
       // Close open modal on Escape
       if (e.key === 'Escape' && hasOpenModal) {
+        const wnModal = document.getElementById('modal-whats-new');
         const libModal = document.getElementById('modal-history-library');
         const updModal = document.getElementById('modal-app-updater');
         const setModal = document.getElementById('modal-settings');
         const srcModal = document.getElementById('modal-source-picker');
+        if (wnModal && wnModal.style.display !== 'none') {
+          wnModal.style.display = 'none';
+          if (this._markWhatsNewSeen) this._markWhatsNewSeen();
+          return;
+        }
         if (libModal && libModal.style.display !== 'none') { libModal.style.display = 'none'; return; }
         if (updModal && updModal.style.display !== 'none') { updModal.style.display = 'none'; return; }
         if (setModal && setModal.style.display !== 'none') { setModal.style.display = 'none'; return; }
@@ -2310,11 +2316,88 @@ class SnagitApp {
     const statusBox = document.getElementById('updater-status-box');
     const btnApply = document.getElementById('btn-apply-update-now');
     const versionListEl = document.getElementById('updater-version-list');
+    const btnShowWhatsNew = document.getElementById('btn-show-whats-new');
+    const wnModal = document.getElementById('modal-whats-new');
+    const wnClose = document.getElementById('btn-close-whats-new');
+    const wnOk = document.getElementById('btn-whats-new-ok');
+    const wnVersions = document.getElementById('btn-whats-new-versions');
+    const wnVerPill = document.getElementById('whats-new-ver-pill');
+    const wnDate = document.getElementById('whats-new-date');
+    const wnList = document.getElementById('whats-new-list');
 
     if (!window.snagitAPI || !window.snagitAPI.getUpdateSettings) return;
 
     let pendingUpdatePayload = null;
-    let currentVersionStr = '1.2.2';
+    let currentVersionStr = '1.2.5';
+    let localReleaseInfo = { currentVersion: '1.2.5', releaseDate: '', changelog: [] };
+
+    const markWhatsNewSeen = () => {
+      try {
+        if (currentVersionStr) {
+          localStorage.setItem('snapflow_last_seen_version', currentVersionStr);
+        }
+      } catch (_) {}
+    };
+    this._markWhatsNewSeen = markWhatsNewSeen;
+
+    const closeWhatsNew = () => {
+      if (wnModal) wnModal.style.display = 'none';
+      markWhatsNewSeen();
+    };
+
+    const openWhatsNewModal = (info = null) => {
+      if (!wnModal) return;
+      const data = info || localReleaseInfo;
+      const ver = data.currentVersion || currentVersionStr || '1.2.5';
+      const relDate = data.releaseDate || '';
+      const notes = Array.isArray(data.changelog) ? data.changelog.filter(Boolean) : [];
+
+      if (wnVerPill) wnVerPill.textContent = `✨ SnapFlow v${ver}`;
+      if (wnDate) wnDate.textContent = relDate ? `📅 ${relDate}` : '';
+
+      if (wnList) {
+        const icons = ['✨', '🎯', '🛡️', '⚡', '🎉', '🚀'];
+        if (notes.length === 0) {
+          wnList.innerHTML = `
+            <div class="whats-new-item">
+              <div class="whats-new-item-icon">✨</div>
+              <div class="whats-new-item-text">ปรับปรุงประสิทธิภาพและความเสถียรโดยรวมของ SnapFlow v${escapeHtml(ver)}</div>
+            </div>`;
+        } else {
+          wnList.innerHTML = notes.map((note, idx) => `
+            <div class="whats-new-item">
+              <div class="whats-new-item-icon">${icons[idx % icons.length]}</div>
+              <div class="whats-new-item-text">${escapeHtml(note)}</div>
+            </div>`).join('');
+        }
+      }
+
+      wnModal.style.display = 'flex';
+    };
+
+    if (wnClose) wnClose.onclick = closeWhatsNew;
+    if (wnOk) wnOk.onclick = closeWhatsNew;
+    if (wnModal) {
+      wnModal.onclick = (e) => {
+        if (e.target === wnModal) closeWhatsNew();
+      };
+    }
+    if (wnVersions) {
+      wnVersions.onclick = async () => {
+        closeWhatsNew();
+        if (modal) {
+          await refreshSettingsUI();
+          modal.style.display = 'flex';
+          runCheck(false);
+        }
+      };
+    }
+    if (btnShowWhatsNew) {
+      btnShowWhatsNew.onclick = () => {
+        if (modal) modal.style.display = 'none';
+        openWhatsNewModal();
+      };
+    }
 
     const cmpVer = (a, b) => {
       const pa = String(a || '0.0.0').replace(/^v/i, '').split('.').map(n => parseInt(n, 10) || 0);
@@ -2406,8 +2489,15 @@ class SnagitApp {
         }
         if (window.snagitAPI.getVersionHistory) {
           const hist = await window.snagitAPI.getVersionHistory();
-          if (hist && Array.isArray(hist.versions)) {
-            renderVersionHistory(hist.versions, hist.currentVersion || currentVersionStr);
+          if (hist) {
+            localReleaseInfo = {
+              currentVersion: hist.currentVersion || currentVersionStr,
+              releaseDate: hist.releaseDate || '',
+              changelog: Array.isArray(hist.changelog) ? hist.changelog : []
+            };
+            if (Array.isArray(hist.versions)) {
+              renderVersionHistory(hist.versions, localReleaseInfo.currentVersion);
+            }
           }
         }
       } catch (_) {}
@@ -2502,6 +2592,16 @@ class SnagitApp {
     };
 
     await refreshSettingsUI();
+
+    // Auto-show gorgeous "What's New" popup once after upgrading to a new version!
+    try {
+      const lastSeenVer = localStorage.getItem('snapflow_last_seen_version') || '';
+      if (currentVersionStr && lastSeenVer !== currentVersionStr) {
+        setTimeout(() => {
+          openWhatsNewModal(localReleaseInfo);
+        }, 650);
+      }
+    } catch (_) {}
 
     if (btnOpen && modal) {
       btnOpen.onclick = async () => {

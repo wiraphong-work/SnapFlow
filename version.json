@@ -1,37 +1,47 @@
 {
-    "version":  "1.2.4",
-    "releaseDate":  "2026-12-02",
-    "repo":  "wiraphong-work/SnapFlow",
-    "branch":  "main",
-    "changelog":  [
-                      "v1.2.4: Multi-monitor capture follows mouse cursor (#1), Undo/Redo Cut Out \u0026 Crop (#2), friendly blue Quick Bar icon (#3), Blur Solid Privacy Mask + live update (#4), and Report Issue button on Titlebar",
-                      "รองรับ 2 ภาษา ไทย / English (🌐 TH/EN) ครบทั้งหน้า Editor, Quick Bar และ System Tray",
-                      "ชี้เมาส์บนสัญลักษณ์แล้วลากขยับหรือปรับขนาดได้ทันทีโดยไม่ต้องสลับไปโหมด Select + ปรับ Arrow ได้ถึง 50px",
-                      "Callout ลูกศรคมขนาดสมดุลพร้อมกล่อง 150px และ Text ไร้กรอบไร้ขอบขาวสะอาดตา",
-                      "แถบ History แสดง 30 รูปล่าสุด + หน้าคลังรูปทั้งหมดแบบ Grid พร้อมตัวกรองช่วงวันที่"
-                  ],
-    "versions":  [
-                     {
-                         "version":  "1.2.4",
-                         "releaseDate":  "2026-12-02",
-                         "changelog":  "v1.2.4: Multi-monitor capture follows mouse cursor (#1), Undo/Redo Cut Out \u0026 Crop (#2), friendly blue Quick Bar icon (#3), Blur Solid Privacy Mask + live update (#4), and Report Issue button on Titlebar",
-                         "downloadUrl":  "https://raw.githubusercontent.com/wiraphong-work/SnapFlow/main/releases/v1.2.4.zip"
-                     },
-                     {
-                         "version":  "1.2.3",
-                         "releaseDate":  "2026-12-01",
-                         "changelog":  [
-                                           "รองรับ 2 ภาษา (TH/EN), ชี้แล้วลากขยับสัญลักษณ์ได้ทันที, Callout ลูกศรคม + Text ไร้กรอบ, คลังภาพ Grid + กรองวันที่, Ctrl+Z/Y ทุกภาษา, Auto-Update + Rollback"
-                                       ],
-                         "downloadUrl":  "https://raw.githubusercontent.com/wiraphong-work/SnapFlow/main/releases/v1.2.3.zip"
-                     },
-                     {
-                         "version":  "1.2.1",
-                         "releaseDate":  "2026-12-01",
-                         "changelog":  [
-                                           "SnapFlow v1.2.1 — รีแบรนด์เป็น SnapFlow พร้อมลากปล่อยเซฟทันที, Auto-Scroll, Panoramic และ GitHub Auto-Update"
-                                       ],
-                         "downloadUrl":  "https://raw.githubusercontent.com/wiraphong-work/SnapFlow/main/releases/v1.2.1.zip"
-                     }
-                 ]
+  "version": "1.2.5",
+  "releaseDate": "2026-12-02",
+  "repo": "wiraphong-work/SnapFlow",
+  "branch": "main",
+  "changelog": [
+    "เพิ่มหน้าต่าง Popup แสดงรายการอัปเดตใหม่ (What's New ✨) อัตโนมัติทุกครั้งหลังอัปเดตเวอร์ชัน",
+    "เพิ่มเส้นประนำสายตาสีฟ้าขณะลากกรอบ Blur / Privacy Mask (และซ่อนอัตโนมัติเวลา Save/Copy)",
+    "แก้ Undo / Redo หลังใช้ปากกา (Pen) หรือไฮไลท์ (Highlighter) แล้วกด Crop / Cut Out ให้ย้อนกลับแม่นยำ 100%",
+    "ปรับความคมชัดการแคปภาพข้ามหลายจอที่ตั้งค่า Scale % ต่างกันให้คมกริบ 1:1 ไม่มีอาการยืดพิกเซล",
+    "รวมทุกอัปเกรดจาก v1.2.4: แคป 2 จอตามตำแหน่งเมาส์, Solid Privacy Mask, ไอคอน Quick Bar สีฟ้า และปุ่มแจ้ง Issue"
+  ],
+  "versions": [
+    {
+      "version": "1.2.5",
+      "releaseDate": "2026-12-02",
+      "changelog": [
+        "เพิ่ม Popup แสดงรายการอัปเดตใหม่ (What's New ✨), เส้นประนำสายตาตอนลาก Blur, แก้ Undo Pen/Highlighter หลัง Crop/Cut Out และปรับแคปข้ามจอ Mixed-DPI ให้คมกริบ 1:1"
+      ],
+      "downloadUrl": "https://raw.githubusercontent.com/wiraphong-work/SnapFlow/main/releases/v1.2.5.zip"
+    },
+    {
+      "version": "1.2.4",
+      "releaseDate": "2026-12-02",
+      "changelog": [
+        "รองรับแคป 2 จอตามเมาส์ (#1), Undo Cut Out & Crop (#2), เปลี่ยน Quick Bar เป็นไอคอนสีฟ้า (#3), เพิ่ม Blur Solid Mask (#4) และปุ่มแจ้ง Issue"
+      ],
+      "downloadUrl": "https://raw.githubusercontent.com/wiraphong-work/SnapFlow/main/releases/v1.2.4.zip"
+    },
+    {
+      "version": "1.2.3",
+      "releaseDate": "2026-12-01",
+      "changelog": [
+        "รองรับ 2 ภาษา (TH/EN), ชี้แล้วลากขยับสัญลักษณ์ได้ทันที, Callout ลูกศรคม + Text ไร้กรอบ, คลังภาพ Grid + กรองวันที่, Ctrl+Z/Y ทุกภาษา"
+      ],
+      "downloadUrl": "https://raw.githubusercontent.com/wiraphong-work/SnapFlow/main/releases/v1.2.3.zip"
+    },
+    {
+      "version": "1.2.1",
+      "releaseDate": "2026-12-01",
+      "changelog": [
+        "SnapFlow v1.2.1 — รีแบรนด์เป็น SnapFlow พร้อมลากปล่อยเซฟทันที, Auto-Scroll, Panoramic และ GitHub Auto-Update"
+      ],
+      "downloadUrl": "https://raw.githubusercontent.com/wiraphong-work/SnapFlow/main/releases/v1.2.1.zip"
+    }
+  ]
 }

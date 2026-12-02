@@ -2047,8 +2047,13 @@ ipcMain.handle('save-update-settings', (event, cfg) => {
 
 ipcMain.handle('get-version-history', () => {
   const settings = readUpdateSettings();
+  const localInfo = readLocalVersionInfo();
   return {
     currentVersion: settings.currentVersion,
+    releaseDate: localInfo.releaseDate || '',
+    changelog: Array.isArray(localInfo.changelog)
+      ? localInfo.changelog
+      : (typeof localInfo.changelog === 'string' && localInfo.changelog.trim() ? [localInfo.changelog.trim()] : []),
     versions: buildMergedVersionList(null, '', settings.currentVersion)
   };
 });

@@ -284,6 +284,12 @@ class SnagitEditor {
       const h = this.currentY - this.startY;
       const tempBlur = new BlurAnnotation(this.startX, this.startY, w, h, opts);
       tempBlur.draw(ctx, this.bgImage);
+      // Crisp dashed guide only during live drag preview (never baked into final export)
+      ctx.strokeStyle = 'rgba(0, 102, 255, 0.85)';
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([5, 4]);
+      ctx.strokeRect(tempBlur.x, tempBlur.y, tempBlur.width, tempBlur.height);
+      ctx.setLineDash([]);
     } else if (this.activeTool === 'crop') {
       // Crop guide box
       const minX = Math.min(this.startX, this.currentX);
@@ -1082,18 +1088,32 @@ class SnagitEditor {
     }
   }
 
-  // Crop image and adjust annotations
+  // Deep-safe annotation clone (preserves Pen/Highlighter points arrays cleanly for Undo/Redo!)
+  cloneAnnotation(a) {
+    if (!a) return a;
+    const cloned = Object.assign(Object.create(Object.getPrototypeOf(a)), a);
+    if (Array.isArray(a.points)) {
+      cloned.points = a.points.map(p => ({ x: p.x, y: p.y }));
+    }
+    return cloned;
+  }
+
+  // Crop image and adjust annotations (preserves full Undo/Redo history without mutating old snapshots)
   applyCrop(cropX, cropY, cropW, cropH) {
     const offCanvas = document.createElement('canvas');
     offCanvas.width = cropW;
     offCanvas.height = cropH;
     const offCtx = offCanvas.getContext('2d');
 
-    // First draw original background and blur annotations
+    // Draw cropped slice from current background
     offCtx.drawImage(this.bgImage, cropX, cropY, cropW, cropH, 0, 0, cropW, cropH);
 
-    // Adjust existing annotations positions
-    this.annotations.forEach(a => a.translate(-cropX, -cropY));
+    // Clone and adjust annotations so previous Undo snapshots stay completely untouched
+    const nextAnnotations = this.annotations.map(a => {
+      const c = this.cloneAnnotation(a);
+      if (typeof c.translate === 'function') c.translate(-cropX, -cropY);
+      return c;
+    });
 
     // Update base image & reset coreBounds to new cropped image
     const croppedImg = new Image();
@@ -1102,20 +1122,25 @@ class SnagitEditor {
       this.coreImage = croppedImg;
       this.coreBounds = { x: 0, y: 0, width: cropW, height: cropH };
       this.manualMargin = { top: 0, right: 0, bottom: 0, left: 0 };
+      this.isPlainBackdrop = false;
       this.canvas.width = cropW;
       this.canvas.height = cropH;
+      this.annotations = nextAnnotations;
+      this.selectedAnnotation = null;
       const resBadge = document.getElementById('badge-resolution');
       if (resBadge) resBadge.textContent = `${cropW} × ${cropH} px`;
       this.saveState();
+      this.fitToScreen();
       this.render();
+      this.updateSelectionUI();
     };
-    croppedImg.src = offCanvas.toDataURL();
+    croppedImg.src = offCanvas.toDataURL('image/png');
   }
 
   // State / Undo / Redo
   saveState() {
-    // Clone serialized annotations list
-    const snapshot = this.annotations.map(a => Object.assign(Object.create(Object.getPrototypeOf(a)), a));
+    // Clone serialized annotations list (deep-copy points so Undo/Redo never drifts)
+    const snapshot = this.annotations.map(a => this.cloneAnnotation(a));
     this.history.push({
       annotations: snapshot,
       stepNumber: this.stepNumber,
@@ -1139,7 +1164,7 @@ class SnagitEditor {
     this.redoStack.push(currentState);
 
     const prevState = this.history[this.history.length - 1];
-    this.annotations = prevState.annotations.map(a => Object.assign(Object.create(Object.getPrototypeOf(a)), a));
+    this.annotations = prevState.annotations.map(a => this.cloneAnnotation(a));
     this.stepNumber = prevState.stepNumber;
     if (prevState.bgImage) {
       this.bgImage = prevState.bgImage;
@@ -1164,7 +1189,7 @@ class SnagitEditor {
     const nextState = this.redoStack.pop();
     this.history.push(nextState);
 
-    this.annotations = nextState.annotations.map(a => Object.assign(Object.create(Object.getPrototypeOf(a)), a));
+    this.annotations = nextState.annotations.map(a => this.cloneAnnotation(a));
     this.stepNumber = nextState.stepNumber;
     if (nextState.bgImage) {
       this.bgImage = nextState.bgImage;
@@ -1321,7 +1346,7 @@ class SnagitEditor {
       if (b && b.top >= cutY1 && b.bottom <= cutY2) {
         continue;
       }
-      const cloned = Object.assign(Object.create(Object.getPrototypeOf(ann)), ann);
+      const cloned = this.cloneAnnotation(ann);
       if (b && b.top >= cutY2 && typeof cloned.translate === 'function') {
         cloned.translate(0, -cutH);
       }

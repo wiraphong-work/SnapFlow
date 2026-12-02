@@ -43,7 +43,7 @@
         </button>
         <button class="titlebar-btn-settings" id="btn-open-updater" data-i18n-title="titlebar.updatesTitle" title="ตรวจสอบอัปเดตหรือสลับเวอร์ชันจาก GitHub">
           <span data-i18n="titlebar.updates">🔄 อัปเดต</span>
-          <span id="badge-app-version" style="opacity: 0.85; font-size: 10.5px;">v1.2.3</span>
+          <span id="badge-app-version" style="opacity: 0.85; font-size: 10.5px;">v1.2.5</span>
         </button>
         <label class="autostart-toggle" data-i18n-title="titlebar.quickBarTitle"
           title="แสดงแถบเมนูด่วนขอบจอ (Quick Bar) เพื่อเรียกใช้โหมดแคปภาพและต่อภาพได้ทันที">
@@ -1173,12 +1173,15 @@
       </div>
 
       <div style="padding: 16px 20px; display: flex; flex-direction: column; gap: 12px; overflow-y: auto;">
-        <div style="display: flex; align-items: center; justify-content: space-between; background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 10px; padding: 10px 14px;">
+        <div style="display: flex; align-items: center; justify-content: space-between; background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 10px; padding: 10px 14px; gap: 8px;">
           <div>
             <div style="font-size: 12px; color: #64748B;" data-i18n="modal.updCurrent">เวอร์ชันที่ใช้งานอยู่</div>
-            <div style="font-size: 16px; font-weight: 800; color: #0F172A;" id="lbl-current-version">v1.2.3</div>
+            <div style="font-size: 16px; font-weight: 800; color: #0F172A;" id="lbl-current-version">v1.2.5</div>
           </div>
-          <button class="btn btn-secondary" id="btn-check-update-now" data-i18n="modal.updCheckNow">🔍 เช็คอัปเดตเดี๋ยวนี้</button>
+          <div style="display: flex; align-items: center; gap: 6px;">
+            <button class="btn btn-ghost" id="btn-show-whats-new" data-i18n="modal.updWhatsNew" style="font-size: 12px; padding: 6px 10px;">✨ มีอะไรใหม่</button>
+            <button class="btn btn-secondary" id="btn-check-update-now" data-i18n="modal.updCheckNow">🔍 เช็คอัปเดตเดี๋ยวนี้</button>
+          </div>
         </div>
 
         <div id="updater-status-box" style="background: #EFF6FF; border: 1px solid #BFDBFE; border-radius: 10px; padding: 12px 14px; font-size: 12.5px; color: #1E3A8A; line-height: 1.5;">
@@ -1214,6 +1217,32 @@
           <input type="checkbox" id="chk-auto-apply-update">
           <span data-i18n="modal.updAutoApply">⚡ อัปเดตให้อัตโนมัติทันทีที่เปิดโปรแกรมเมื่อพบเวอร์ชันใหม่ (ไม่ต้องกดยืนยัน)</span>
         </label>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: What's New Celebration Popup (Auto-shown after updating to a new version!) -->
+  <div class="modal-backdrop" id="modal-whats-new" style="display: none;">
+    <div class="modal-dialog whats-new-dialog">
+      <div class="whats-new-hero">
+        <button class="whats-new-close" id="btn-close-whats-new" title="Close">✕</button>
+        <div class="whats-new-badge-row">
+          <span class="whats-new-pill" id="whats-new-ver-pill">✨ SnapFlow v1.2.5</span>
+          <span class="whats-new-date" id="whats-new-date"></span>
+        </div>
+        <h2 class="whats-new-title" data-i18n="whatsNew.title">อัปเดตเวอร์ชันใหม่เรียบร้อย! 🎉</h2>
+        <p class="whats-new-sub" data-i18n="whatsNew.sub">นี่คือฟีเจอร์และการปรับปรุงใหม่ที่พร้อมให้คุณใช้งานในเวอร์ชันนี้</p>
+      </div>
+
+      <div class="whats-new-body">
+        <div class="whats-new-list" id="whats-new-list">
+          <!-- Release note cards rendered dynamically from version.json -->
+        </div>
+      </div>
+
+      <div class="whats-new-footer">
+        <button class="btn btn-ghost" id="btn-whats-new-versions" data-i18n="whatsNew.allVersions" style="font-size: 12px;">📜 ประวัติเวอร์ชัน / ย้อนกลับ</button>
+        <button class="btn btn-primary whats-new-cta" id="btn-whats-new-ok" data-i18n="whatsNew.cta">🚀 เริ่มใช้งานเลย!</button>
       </div>
     </div>
   </div>

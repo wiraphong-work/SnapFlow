@@ -169,11 +169,18 @@
       'modal.updTitle': '🔄 อัปเดต & สลับเวอร์ชันโปรแกรม (SnapFlow Updater)',
       'modal.updSub': 'เช็คอัปเดตอัตโนมัติเมื่อเปิดโปรแกรม พร้อมเลือกย้อนกลับเวอร์ชันเก่าได้ทุกเมื่อ',
       'modal.updCurrent': 'เวอร์ชันที่ใช้งานอยู่',
+      'modal.updWhatsNew': '✨ มีอะไรใหม่',
       'modal.updCheckNow': '🔍 เช็คอัปเดตเดี๋ยวนี้',
       'modal.updVersionsTitle': '📜 เวอร์ชันทั้งหมด / ย้อนกลับเวอร์ชันที่ต้องการ (Version Switch & Rollback):',
       'modal.updRepo': '🔗 GitHub Repository:',
       'modal.updSave': 'บันทึก',
       'modal.updAutoApply': '⚡ อัปเดตให้อัตโนมัติทันทีที่เปิดโปรแกรมเมื่อพบเวอร์ชันใหม่ (ไม่ต้องกดยืนยัน)',
+
+      // What's New Post-Update Popup
+      'whatsNew.title': 'อัปเดตเวอร์ชันใหม่เรียบร้อย! 🎉',
+      'whatsNew.sub': 'นี่คือฟีเจอร์และการปรับปรุงใหม่ที่พร้อมให้คุณใช้งานในเวอร์ชันนี้',
+      'whatsNew.allVersions': '📜 ประวัติเวอร์ชัน / ย้อนกลับ',
+      'whatsNew.cta': '🚀 เริ่มใช้งานเลย!',
 
       // Dynamic strings
       'dyn.quickBarOn': '📌 เปิดแสดงแถบเมนูด่วนขอบจอ (Quick Bar) แล้ว',
@@ -356,11 +363,18 @@
       'modal.updTitle': '🔄 SnapFlow Updater & Version Switch',
       'modal.updSub': 'Checks GitHub automatically on startup and lets you roll back to any version anytime',
       'modal.updCurrent': 'Installed Version',
+      'modal.updWhatsNew': '✨ What\'s New',
       'modal.updCheckNow': '🔍 Check Now',
       'modal.updVersionsTitle': '📜 Available Versions / Rollback:',
       'modal.updRepo': '🔗 GitHub Repository:',
       'modal.updSave': 'Save',
       'modal.updAutoApply': '⚡ Automatically install updates on startup without asking',
+
+      // What's New Post-Update Popup
+      'whatsNew.title': 'Updated to a New Version! 🎉',
+      'whatsNew.sub': 'Here is everything new and improved in this SnapFlow release',
+      'whatsNew.allVersions': '📜 Version History / Rollback',
+      'whatsNew.cta': '🚀 Start Using Now!',
 
       // Dynamic strings
       'dyn.quickBarOn': '📌 Floating Quick Bar enabled',

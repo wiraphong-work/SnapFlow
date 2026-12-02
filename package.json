@@ -1,6 +1,6 @@
 {
     "name":  "snapflow",
-    "version":  "1.2.4",
+    "version":  "1.2.5",
     "description":  "SnapFlow - Screen Capture, Scrolling Stitcher, Video Recorder \u0026 Annotator Desktop App",
     "main":  "main.js",
     "scripts":  {
