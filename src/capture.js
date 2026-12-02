@@ -74,7 +74,11 @@ class SnagitCapture {
       });
     } catch (err) {
       console.error('Failed to get sources:', err);
-      grid.innerHTML = `<div style="color: #FF4757; padding: 20px;">เกิดข้อผิดพลาด: ${err.message}</div>`;
+      grid.innerHTML = '';
+      const errDiv = document.createElement('div');
+      errDiv.style.cssText = 'color: #FF4757; padding: 20px;';
+      errDiv.textContent = 'เกิดข้อผิดพลาด: ' + (err && err.message ? err.message : String(err));
+      grid.appendChild(errDiv);
     }
   }
 
@@ -96,15 +100,33 @@ class SnagitCapture {
     filtered.forEach(source => {
       const card = document.createElement('div');
       card.className = 'source-card';
-      card.innerHTML = `
-        <div class="source-thumb">
-          <img src="${source.thumbnail}" alt="${source.name}">
-        </div>
-        <div class="source-info">
-          ${source.appIcon ? `<img class="source-icon" src="${source.appIcon}">` : ''}
-          <span class="source-name" title="${source.name}">${source.name}</span>
-        </div>
-      `;
+
+      const thumbWrap = document.createElement('div');
+      thumbWrap.className = 'source-thumb';
+      const thumbImg = document.createElement('img');
+      if (typeof source.thumbnail === 'string' && source.thumbnail.startsWith('data:image/')) {
+        thumbImg.src = source.thumbnail;
+      }
+      thumbImg.alt = source.name || 'Screen';
+      thumbWrap.appendChild(thumbImg);
+
+      const infoWrap = document.createElement('div');
+      infoWrap.className = 'source-info';
+      if (typeof source.appIcon === 'string' && source.appIcon.startsWith('data:image/')) {
+        const iconImg = document.createElement('img');
+        iconImg.className = 'source-icon';
+        iconImg.src = source.appIcon;
+        infoWrap.appendChild(iconImg);
+      }
+      const nameSpan = document.createElement('span');
+      nameSpan.className = 'source-name';
+      nameSpan.title = source.name || '';
+      nameSpan.textContent = source.name || '';
+      infoWrap.appendChild(nameSpan);
+
+      card.appendChild(thumbWrap);
+      card.appendChild(infoWrap);
+
       card.onclick = () => {
         document.getElementById('modal-source-picker').style.display = 'none';
         this.captureSourceById(source.id);

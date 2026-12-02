@@ -15,7 +15,27 @@ const {
 } = require('electron');
 const path = require('path');
 const fs = require('fs');
+const crypto = require('crypto');
 const { spawn } = require('child_process');
+
+// Security: track file paths explicitly approved by user via Save Dialog
+const approvedSavePaths = new Set();
+
+// Security: enforce navigation & popup restrictions on every BrowserWindow
+function hardenWebContents(wc) {
+  if (!wc) return;
+  try {
+    wc.setWindowOpenHandler(() => ({ action: 'deny' }));
+    wc.on('will-navigate', (event, navUrl) => {
+      if (typeof navUrl !== 'string' || !navUrl.startsWith('file://')) {
+        event.preventDefault();
+        debugLog('Blocked unauthorized navigation attempt:', navUrl);
+      }
+    });
+  } catch (e) {
+    debugLog('hardenWebContents warning:', e);
+  }
+}
 
 app.setName('SnagitStudio');
 
@@ -479,10 +499,11 @@ function createWindow(initiallyHidden = false) {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
       nodeIntegration: false,
-      sandbox: false
+      sandbox: true
     }
   });
 
+  hardenWebContents(mainWindow.webContents);
   mainWindow.loadFile(path.join(__dirname, 'src', 'index.html'));
 
 function showMainWindowMaximized() {
@@ -597,9 +618,12 @@ function createWidgetWindow() {
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
-      nodeIntegration: false
+      nodeIntegration: false,
+      sandbox: true
     }
   });
+
+  hardenWebContents(widgetWindow.webContents);
 
   try {
     widgetWindow.setContentProtection(true);
@@ -1017,9 +1041,12 @@ async function startDesktopSnipFlow(initialMode = 'all-in-one') {
       webPreferences: {
         preload: path.join(__dirname, 'preload.js'),
         contextIsolation: true,
-        nodeIntegration: false
+        nodeIntegration: false,
+        sandbox: true
       }
     });
+
+    hardenWebContents(snipperWindow.webContents);
 
     try {
       snipperWindow.setBounds(targetDisplay.bounds);
@@ -1098,11 +1125,21 @@ ipcMain.handle('get-language', () => {
 
 ipcMain.handle('open-external-url', async (event, url) => {
   try {
-    if (typeof url === 'string' && /^https:\/\//i.test(url.trim())) {
-      await shell.openExternal(url.trim());
+    if (typeof url !== 'string') return { success: false, error: 'Invalid URL' };
+    const parsed = new URL(url.trim());
+    const settings = readUpdateSettings();
+    const allowedRepo = (settings.repo || 'wiraphong-work/SnapFlow').toLowerCase();
+    const pathLower = parsed.pathname.toLowerCase();
+    if (
+      parsed.protocol === 'https:' &&
+      parsed.hostname.toLowerCase() === 'github.com' &&
+      (pathLower.startsWith(`/${allowedRepo}`) || pathLower.startsWith('/wiraphong-work/snapflow'))
+    ) {
+      await shell.openExternal(parsed.toString());
       return { success: true };
     }
-    return { success: false, error: 'Invalid URL' };
+    debugLog('Blocked open-external-url outside allowed repo:', url);
+    return { success: false, error: 'URL not in allowed domain' };
   } catch (err) {
     return { success: false, error: err.message };
   }
@@ -1539,9 +1576,12 @@ ipcMain.handle('show-recorder-hud', async () => {
       webPreferences: {
         preload: path.join(__dirname, 'preload.js'),
         contextIsolation: true,
-        nodeIntegration: false
+        nodeIntegration: false,
+        sandbox: true
       }
     });
+
+    hardenWebContents(recorderHudWindow.webContents);
 
     try {
       // Crucial: Exclude floating recorder bar from screen video capture!
@@ -1804,7 +1844,7 @@ ipcMain.handle('copy-image-to-clipboard', async (event, dataUrl) => {
   return await writeImageToClipboard(dataUrl);
 });
 
-// IPC: Save Dialog & File Writing
+// IPC: Save Dialog & Hardened File Writing (only paths explicitly chosen via Save Dialog are writable!)
 ipcMain.handle('save-file-dialog', async (event, { defaultName, defaultPath, filters }) => {
   try {
     const result = await dialog.showSaveDialog(mainWindow, {
@@ -1817,6 +1857,9 @@ ipcMain.handle('save-file-dialog', async (event, { defaultName, defaultPath, fil
         { name: 'All Files', extensions: ['*'] }
       ]
     });
+    if (result && !result.canceled && result.filePath) {
+      approvedSavePaths.add(path.resolve(result.filePath));
+    }
     return result;
   } catch (error) {
     console.error('Save dialog error:', error);
@@ -1826,13 +1869,23 @@ ipcMain.handle('save-file-dialog', async (event, { defaultName, defaultPath, fil
 
 ipcMain.handle('write-file', async (event, { filePath, dataUrl, bufferArray }) => {
   try {
+    if (!filePath || typeof filePath !== 'string') {
+      return { success: false, error: 'Missing file path' };
+    }
+    const resolvedPath = path.resolve(filePath);
+    if (!approvedSavePaths.has(resolvedPath)) {
+      debugLog('Blocked unauthorized write-file attempt:', resolvedPath);
+      return { success: false, error: 'Unauthorized file path (must be chosen via Save dialog)' };
+    }
+    approvedSavePaths.delete(resolvedPath);
+
     if (dataUrl) {
       const base64Data = dataUrl.replace(/^data:image\/\w+;base64,/, '');
       const buffer = Buffer.from(base64Data, 'base64');
-      await fs.promises.writeFile(filePath, buffer);
+      await fs.promises.writeFile(resolvedPath, buffer);
     } else if (bufferArray) {
       const buffer = Buffer.from(bufferArray);
-      await fs.promises.writeFile(filePath, buffer);
+      await fs.promises.writeFile(resolvedPath, buffer);
     }
     return { success: true };
   } catch (error) {
@@ -1990,6 +2043,7 @@ function buildMergedVersionList(remoteData, fallbackZipPrefix, currentVersion) {
       releaseDate: entry.releaseDate || prev.releaseDate || '',
       changelog: incomingNotes.length > 0 ? incomingNotes : prev.changelog,
       downloadUrl: entry.downloadUrl || prev.downloadUrl || '',
+      sha256: entry.sha256 || prev.sha256 || '',
       hasLocalBackup: !!(entry.hasLocalBackup || prev.hasLocalBackup),
       isCurrent: compareSemver(ver, currentVersion) === 0
     });
@@ -2119,6 +2173,7 @@ ipcMain.handle('check-for-update', async () => {
       releaseDate: remoteData.releaseDate || '',
       changelog: Array.isArray(remoteData.changelog) ? remoteData.changelog : [],
       downloadUrl: remoteData.downloadUrl || fallbackZip,
+      sha256: remoteData.sha256 || '',
       versions,
       repo: settings.repo,
       autoUpdate: settings.autoUpdate
@@ -2135,14 +2190,69 @@ ipcMain.handle('check-for-update', async () => {
   }
 });
 
+function isStrictSemver(ver) {
+  return typeof ver === 'string' && /^\d+\.\d+\.\d+$/.test(ver);
+}
+
+function isAllowedUpdateUrl(urlStr, settings) {
+  try {
+    const u = new URL(String(urlStr || '').trim());
+    if (u.protocol !== 'https:') return false;
+    const host = u.hostname.toLowerCase();
+    const repo = String((settings && settings.repo) || 'wiraphong-work/SnapFlow').toLowerCase();
+    const pathLower = u.pathname.toLowerCase();
+    if (host === 'raw.githubusercontent.com' && pathLower.startsWith(`/${repo}/`) && pathLower.endsWith('.zip')) {
+      return true;
+    }
+    if (host === 'github.com' && pathLower.startsWith(`/${repo}/releases/`) && pathLower.endsWith('.zip')) {
+      return true;
+    }
+    return false;
+  } catch (_) {
+    return false;
+  }
+}
+
+async function copyAllowlistedUpdateFiles(extractDir, targetDir) {
+  const ALLOWED_ENTRIES = ['main.js', 'preload.js', 'package.json', 'version.json', 'src', 'assets'];
+  const baseResolved = path.resolve(extractDir);
+  for (const name of ALLOWED_ENTRIES) {
+    const srcPath = path.resolve(extractDir, name);
+    if (!srcPath.startsWith(baseResolved + path.sep)) {
+      throw new Error('ตรวจพบพาธไฟล์ผิดปกติในแพ็กเกจอัปเดต');
+    }
+    if (fs.existsSync(srcPath)) {
+      const stat = await fs.promises.lstat(srcPath);
+      if (stat.isSymbolicLink()) {
+        throw new Error('ตรวจพบ Symlink ที่ไม่ได้รับอนุญาตในแพ็กเกจอัปเดต');
+      }
+      await fs.promises.cp(srcPath, path.join(targetDir, name), { recursive: true, force: true });
+    }
+  }
+}
+
 ipcMain.handle('apply-app-update', async (event, payload) => {
   try {
     const opts = (typeof payload === 'string')
       ? { downloadUrl: payload }
       : (payload || {});
-    const targetVer = opts.version ? String(opts.version).replace(/^v/i, '') : '';
+    const rawVer = opts.version ? String(opts.version).replace(/^v/i, '').trim() : '';
+    if (rawVer && !isStrictSemver(rawVer)) {
+      throw new Error('รูปแบบหมายเลขเวอร์ชันไม่ถูกต้อง');
+    }
+    const targetVer = rawVer;
     const downloadUrl = opts.downloadUrl || '';
-    const localBackupPath = targetVer ? path.join(versionBackupsDir, `v${targetVer}`) : '';
+    const expectedSha256 = (opts.sha256 && /^[a-f0-9]{64}$/i.test(String(opts.sha256).trim()))
+      ? String(opts.sha256).trim().toLowerCase()
+      : '';
+
+    let localBackupPath = '';
+    if (targetVer) {
+      const candidate = path.resolve(versionBackupsDir, `v${targetVer}`);
+      if (candidate.startsWith(path.resolve(versionBackupsDir) + path.sep)) {
+        localBackupPath = candidate;
+      }
+    }
 
     // Always backup current version first so user can safely roll back anytime!
     await backupCurrentAppVersion(true);
@@ -2150,7 +2260,7 @@ ipcMain.handle('apply-app-update', async (event, payload) => {
     // Case 1: Instant local backup rollback/switch (works even offline!)
     if (localBackupPath && fs.existsSync(path.join(localBackupPath, 'main.js')) && (opts.useLocalBackup || !downloadUrl)) {
       debugLog('Restoring SnapFlow from local version backup:', localBackupPath);
-      await fs.promises.cp(localBackupPath, __dirname, { recursive: true, force: true });
+      await copyAllowlistedUpdateFiles(localBackupPath, __dirname);
       isQuitting = true;
       stopWinScrollHelper();
       app.relaunch();
@@ -2162,12 +2272,18 @@ ipcMain.handle('apply-app-update', async (event, payload) => {
       throw new Error('ไม่มีลิงก์ไฟล์แพ็กเกจหรือไฟล์สำรองในเครื่องสำหรับเวอร์ชันนี้');
     }
 
+    const settings = readUpdateSettings();
+    if (!isAllowedUpdateUrl(downloadUrl, settings)) {
+      debugLog('Blocked untrusted update downloadUrl:', downloadUrl);
+      throw new Error('ลิงก์ดาวน์โหลดอัปเดตไม่อยู่ใน GitHub Repository ที่ได้รับอนุญาต');
+    }
+
     const resp = await fetch(downloadUrl, { cache: 'no-store' });
     if (!resp.ok) {
       // Fallback to local backup if remote download returned 404
       if (localBackupPath && fs.existsSync(path.join(localBackupPath, 'main.js'))) {
         debugLog('Remote zip unavailable, falling back to local backup:', localBackupPath);
-        await fs.promises.cp(localBackupPath, __dirname, { recursive: true, force: true });
+        await copyAllowlistedUpdateFiles(localBackupPath, __dirname);
         isQuitting = true;
         stopWinScrollHelper();
         app.relaunch();
@@ -2178,10 +2294,22 @@ ipcMain.handle('apply-app-update', async (event, payload) => {
     }
 
     const arrayBuf = await resp.arrayBuffer();
+    const zipBuffer = Buffer.from(arrayBuf);
+
+    // Verify SHA-256 package integrity when checksum is provided
+    if (expectedSha256) {
+      const actualSha256 = crypto.createHash('sha256').update(zipBuffer).digest('hex').toLowerCase();
+      if (actualSha256 !== expectedSha256) {
+        debugLog('Update SHA-256 mismatch!', { expectedSha256, actualSha256 });
+        throw new Error('ไฟล์อัปเดตไม่ผ่านการตรวจสอบความถูกต้อง (SHA-256 mismatch) — ยกเลิกการติดตั้งเพื่อความปลอดภัย');
+      }
+      debugLog('Verified update package SHA-256:', actualSha256);
+    }
+
     const tempDir = app.getPath('temp');
     const zipPath = path.join(tempDir, `snagit_update_${Date.now()}.zip`);
     const extractDir = path.join(tempDir, `snagit_extract_${Date.now()}`);
-    await fs.promises.writeFile(zipPath, Buffer.from(arrayBuf));
+    await fs.promises.writeFile(zipPath, zipBuffer);
     await fs.promises.mkdir(extractDir, { recursive: true });
 
     // Extract using Windows native PowerShell Expand-Archive
@@ -2207,8 +2335,8 @@ ipcMain.handle('apply-app-update', async (event, payload) => {
       throw new Error('โครงสร้างไฟล์แพ็กเกจอัปเดตไม่ถูกต้อง (ไม่พบ main.js)');
     }
 
-    // Copy extracted update into current app directory (resources/app)
-    await fs.promises.cp(extractDir, __dirname, { recursive: true, force: true });
+    // Copy ONLY allowlisted app files into current app directory (resources/app)
+    await copyAllowlistedUpdateFiles(extractDir, __dirname);
 
     // Cleanup temporary files
     await fs.promises.unlink(zipPath).catch(() => {});

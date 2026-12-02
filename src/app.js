@@ -2462,6 +2462,7 @@ class SnagitApp {
             const res = await window.snagitAPI.applyAppUpdate({
               version: v.version,
               downloadUrl: v.downloadUrl || '',
+              sha256: v.sha256 || '',
               useLocalBackup: !!v.hasLocalBackup && !isNewer
             });
             if (res && !res.success) {
@@ -2548,7 +2549,8 @@ class SnagitApp {
       if (res.hasUpdate) {
         pendingUpdatePayload = {
           version: res.latestVersion,
-          downloadUrl: res.downloadUrl
+          downloadUrl: res.downloadUrl,
+          sha256: res.sha256 || ''
         };
         if (btnOpen) {
           btnOpen.style.borderColor = '#10B981';
