@@ -379,6 +379,12 @@ class SnagitApp {
     document.getElementById('btn-undo').onclick = () => this.editor.undo();
     document.getElementById('btn-redo').onclick = () => this.editor.redo();
 
+    // Pin Image Always-On-Top (Issue #5)
+    const btnPinImage = document.getElementById('btn-pin-image');
+    if (btnPinImage) {
+      btnPinImage.onclick = () => this.pinCurrentImageToScreen();
+    }
+
     // Copy to Clipboard (Snagit Core Feature)
     document.getElementById('btn-copy-clipboard').onclick = () => {
       this.copyImageToClipboard();
@@ -1135,6 +1141,10 @@ class SnagitApp {
         this.copyImageToClipboard();
         e.preventDefault();
       }
+      if ((e.ctrlKey || e.metaKey) && (key === 'p' || code === 'KeyP') && !hasOpenModal) {
+        this.pinCurrentImageToScreen();
+        e.preventDefault();
+      }
       if ((e.ctrlKey || e.metaKey) && (key === 'm' || code === 'KeyM') && !hasOpenModal) {
         this.combiner.open();
         e.preventDefault();
@@ -1790,6 +1800,7 @@ class SnagitApp {
         </div>
         <div class="lib-card-actions">
           <button class="lib-card-btn btn-lib-open">${lblOpen}</button>
+          <button class="lib-card-btn btn-lib-pin" title="ปักหมุดลอยบนหน้าจอ (Pin)">📌</button>
           <button class="lib-card-btn btn-lib-save">${lblSave}</button>
           <button class="lib-card-btn danger btn-lib-del">🗑️</button>
         </div>
@@ -1805,11 +1816,18 @@ class SnagitApp {
 
       const thumb = card.querySelector('.lib-card-thumb');
       const btnOpenItem = card.querySelector('.btn-lib-open');
+      const btnPinItem = card.querySelector('.btn-lib-pin');
       const btnSaveItem = card.querySelector('.btn-lib-save');
       const btnDelItem = card.querySelector('.btn-lib-del');
 
       if (thumb) thumb.onclick = openInEditor;
       if (btnOpenItem) btnOpenItem.onclick = openInEditor;
+      if (btnPinItem) {
+        btnPinItem.onclick = async (e) => {
+          e.stopPropagation();
+          await this.pinImageDataUrl(item.dataUrl);
+        };
+      }
       if (btnSaveItem) {
         btnSaveItem.onclick = (e) => {
           e.stopPropagation();
@@ -2008,6 +2026,35 @@ class SnagitApp {
       a.click();
       this.showToast('ดาวน์โหลดรูปภาพแล้ว');
     }
+  }
+
+  // PIN IMAGE TO SCREEN (Always-On-Top Floating Window — Issue #5)
+  async pinImageDataUrl(dataUrl, width = null, height = null) {
+    if (!dataUrl || !window.snagitAPI || !window.snagitAPI.pinImage) return;
+    let w = width;
+    let h = height;
+    if (!w || !h) {
+      await new Promise((resolve) => {
+        const im = new Image();
+        im.onload = () => { w = im.naturalWidth; h = im.naturalHeight; resolve(); };
+        im.onerror = () => resolve();
+        im.src = dataUrl;
+      });
+    }
+    const res = await window.snagitAPI.pinImage({ dataUrl, width: w || 480, height: h || 320 });
+    if (res && res.success) {
+      const isEn = window.SnapFlowI18n && window.SnapFlowI18n.getLang() === 'en';
+      this.showToast(isEn ? '📌 Image pinned on top! (Scroll to zoom • Esc to close)' : '📌 ปักหมุดภาพลอยบนหน้าจอแล้ว! (ลากข้ามจอได้ • Scroll ซูม • Esc ปิด)');
+    }
+  }
+
+  async pinCurrentImageToScreen() {
+    if (!this.editor || !this.editor.bgImage) {
+      this.showToast('ยังไม่มีภาพใน Canvas ให้ปักหมุด');
+      return;
+    }
+    const dataUrl = this.editor.exportToDataURL('image/png');
+    await this.pinImageDataUrl(dataUrl, this.editor.canvas.width, this.editor.canvas.height);
   }
 
   // 9. COPY IMAGE TO CLIPBOARD (Instant Snagit Workflow)

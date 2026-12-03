@@ -555,6 +555,17 @@ class SnagitEditor {
         this.updateSelectionUI();
         return;
       }
+
+      // Clicking empty canvas while a symbol is selected: clear its selection frame immediately!
+      if (this.selectedAnnotation) {
+        this.deselectAll();
+        this.render();
+        this.updateSelectionUI();
+        // For single-click placement tools, this click only clears the frame (just like Text/Select)
+        if (this.activeTool === 'step' || this.activeTool === 'text' || this.activeTool === 'callout') {
+          return;
+        }
+      }
     }
 
     // 2. STEP TOOL (Click to place numbered badge)

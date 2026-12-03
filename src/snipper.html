@@ -716,6 +716,60 @@
       }
     }
 
+    let displaysList = [];
+    let activeDisplayBounds = null;
+    let activeLiveDisplay = null;
+
+    function positionOverlaysOnActiveDisplay() {
+      if (!activeDisplayBounds || !screenBounds) return;
+      const ox = activeDisplayBounds.x - screenBounds.x;
+      const oy = activeDisplayBounds.y - screenBounds.y;
+      const aw = activeDisplayBounds.width;
+      const ah = activeDisplayBounds.height;
+
+      // Center top banner on the active monitor so it's never split across a monitor bezel!
+      if (banner) {
+        banner.style.left = `${Math.round(ox + aw / 2)}px`;
+        banner.style.top = `${Math.round(oy + 14)}px`;
+      }
+      // Scope full-screen scroll arrows container to the active monitor!
+      if (fsArrowsWrap) {
+        fsArrowsWrap.style.left = `${Math.round(ox)}px`;
+        fsArrowsWrap.style.top = `${Math.round(oy)}px`;
+        fsArrowsWrap.style.width = `${Math.round(aw)}px`;
+        fsArrowsWrap.style.height = `${Math.round(ah)}px`;
+        fsArrowsWrap.style.right = 'auto';
+        fsArrowsWrap.style.bottom = 'auto';
+      }
+    }
+
+    async function buildVirtualDesktopImage(displays, vBounds) {
+      const maxScale = Math.max(1, ...displays.map((d) => d.scale || 1));
+      const capScale = Math.min(maxScale, 7680 / Math.max(1, vBounds.width));
+      const compCanvas = document.createElement('canvas');
+      compCanvas.width = Math.max(1, Math.round(vBounds.width * capScale));
+      compCanvas.height = Math.max(1, Math.round(vBounds.height * capScale));
+      const compCtx = compCanvas.getContext('2d');
+      compCtx.fillStyle = '#0F172A';
+      compCtx.fillRect(0, 0, compCanvas.width, compCanvas.height);
+
+      await Promise.all(displays.map((d) => new Promise((resolve) => {
+        const im = new Image();
+        im.onload = () => {
+          const dx = Math.round((d.bounds.x - vBounds.x) * capScale);
+          const dy = Math.round((d.bounds.y - vBounds.y) * capScale);
+          const dw = Math.round(d.bounds.width * capScale);
+          const dh = Math.round(d.bounds.height * capScale);
+          compCtx.drawImage(im, 0, 0, im.naturalWidth, im.naturalHeight, dx, dy, dw, dh);
+          resolve();
+        };
+        im.onerror = () => resolve();
+        im.src = d.image;
+      })));
+
+      return compCanvas;
+    }
+
     async function init() {
       resizeCanvas();
 
@@ -728,15 +782,18 @@
 
       if (window.snagitAPI && window.snagitAPI.getSnipData) {
         const snipData = await window.snagitAPI.getSnipData();
-        if (snipData && snipData.image && snipData.image.length > 50) {
+        if (snipData && ((snipData.displays && snipData.displays.length > 0) || (snipData.image && snipData.image.length > 50))) {
           scaleFactor = snipData.scale || 1;
           screenBounds = snipData.bounds || { x: 0, y: 0, width: window.innerWidth, height: window.innerHeight };
+          activeDisplayBounds = snipData.activeBounds || screenBounds;
+          displaysList = Array.isArray(snipData.displays) ? snipData.displays : [];
           sourceId = snipData.sourceId || null;
           initialMode = snipData.initialMode || 'all-in-one';
 
           applyInitialModeHints();
+          positionOverlaysOnActiveDisplay();
 
-          fullImg.onload = () => {
+          const onReady = () => {
             imgLoaded = true;
             render();
             // When user explicitly selected "แคปเลื่อนลงอัตโนมัติ (↓)" or "แคปเลื่อนขวาอัตโนมัติ (→)",
@@ -747,12 +804,24 @@
               setTimeout(() => startLiveCaptureMode('horizontal', true), 80);
             }
           };
-          fullImg.onerror = () => cancelSnip();
-          fullImg.src = snipData.image;
 
-          setTimeout(() => {
-            if (!imgLoaded) cancelSnip();
-          }, 2500);
+          if (displaysList.length > 1) {
+            try {
+              fullImg = await buildVirtualDesktopImage(displaysList, screenBounds);
+              onReady();
+            } catch (err) {
+              console.error('Virtual desktop composite error:', err);
+              cancelSnip();
+            }
+          } else {
+            fullImg.onload = onReady;
+            fullImg.onerror = () => cancelSnip();
+            fullImg.src = (displaysList[0] && displaysList[0].image) || snipData.image;
+
+            setTimeout(() => {
+              if (!imgLoaded) cancelSnip();
+            }, 2500);
+          }
         } else {
           cancelSnip();
         }
@@ -929,8 +998,8 @@
       magCoords.textContent = `X: ${Math.round(x * scaleFactor)}, Y: ${Math.round(y * scaleFactor)}`;
 
       const zoomSize = 24;
-      const srcW = fullImg.naturalWidth;
-      const srcH = fullImg.naturalHeight;
+      const srcW = fullImg.naturalWidth || fullImg.width;
+      const srcH = fullImg.naturalHeight || fullImg.height;
       const normX = (x / canvas.width) * srcW;
       const normY = (y / canvas.height) * srcH;
 
@@ -939,11 +1008,11 @@
       magCtx.drawImage(fullImg, normX - zoomSize / 2, normY - zoomSize / 2, zoomSize, zoomSize, 0, 0, 120, 120);
     }
 
-    // Immediate Static Region Crop & Finish (1:1 native pixel fidelity across mixed-DPI monitors)
+    // Immediate Static Region Crop & Finish (1:1 native pixel fidelity across mixed-DPI & multi-monitor)
     async function finishStaticCrop() {
       if (!imgLoaded || selRect.w < 5 || selRect.h < 5) return;
-      const srcW = fullImg.naturalWidth;
-      const srcH = fullImg.naturalHeight;
+      const srcW = fullImg.naturalWidth || fullImg.width;
+      const srcH = fullImg.naturalHeight || fullImg.height;
 
       const cropSrcX = Math.max(0, Math.round((selRect.x / canvas.width) * srcW));
       const cropSrcY = Math.max(0, Math.round((selRect.y / canvas.height) * srcH));
@@ -962,16 +1031,22 @@
       }
     }
 
-    // Grab current cropped frame from live desktop <video>
+    // Grab current cropped frame from live desktop <video> (scoped to activeLiveDisplay for multi-monitor!)
     function grabLiveCropCanvas(cropBufferCanvas) {
       if (!liveVideo || liveVideo.videoWidth === 0) return null;
       const vw = liveVideo.videoWidth;
       const vh = liveVideo.videoHeight;
 
-      const sx = Math.max(0, Math.round((selRect.x / window.innerWidth) * vw));
-      const sy = Math.max(0, Math.round((selRect.y / window.innerHeight) * vh));
-      const sw = Math.min(vw - sx, Math.max(16, Math.round((selRect.w / window.innerWidth) * vw)));
-      const sh = Math.min(vh - sy, Math.max(16, Math.round((selRect.h / window.innerHeight) * vh)));
+      const dispBounds = (activeLiveDisplay && activeLiveDisplay.bounds) || activeDisplayBounds || screenBounds;
+      const relX = (screenBounds.x + selRect.x) - dispBounds.x;
+      const relY = (screenBounds.y + selRect.y) - dispBounds.y;
+      const dispW = Math.max(1, dispBounds.width);
+      const dispH = Math.max(1, dispBounds.height);
+
+      const sx = Math.max(0, Math.min(vw - 16, Math.round((relX / dispW) * vw)));
+      const sy = Math.max(0, Math.min(vh - 16, Math.round((relY / dispH) * vh)));
+      const sw = Math.min(vw - sx, Math.max(16, Math.round((selRect.w / dispW) * vw)));
+      const sh = Math.min(vh - sy, Math.max(16, Math.round((selRect.h / dispH) * vh)));
 
       if (!cropBufferCanvas) {
         cropBufferCanvas = document.createElement('canvas');
@@ -1045,11 +1120,12 @@
       if (uiState === 'live') return;
 
       if (useFullScreen) {
+        const ab = activeDisplayBounds || screenBounds;
         selRect = {
-          x: 0,
-          y: 0,
-          w: window.innerWidth,
-          h: window.innerHeight
+          x: Math.max(0, ab.x - screenBounds.x),
+          y: Math.max(0, ab.y - screenBounds.y),
+          w: ab.width || window.innerWidth,
+          h: ab.height || window.innerHeight
         };
       }
 
@@ -1073,9 +1149,21 @@
       hudStatusMsg.className = 'hud-status-text';
       hudStatusMsg.textContent = 'กำลังเชื่อมต่อสตรีมหน้าจอความละเอียดสูง...';
 
+      // Determine which monitor contains the selection center so scrolling works on Monitor 1, 2, or 3!
+      const centerDipX = screenBounds.x + selRect.x + selRect.w / 2;
+      const centerDipY = screenBounds.y + selRect.y + selRect.h / 2;
+      activeLiveDisplay = displaysList.find((d) =>
+        centerDipX >= d.bounds.x && centerDipX <= d.bounds.x + d.bounds.width &&
+        centerDipY >= d.bounds.y && centerDipY <= d.bounds.y + d.bounds.height
+      ) || displaysList.find((d) => d.isActive) || displaysList[0] || null;
+
+      const liveScale = (activeLiveDisplay && activeLiveDisplay.scale) || scaleFactor || 1;
+      const liveSourceId = (activeLiveDisplay && activeLiveDisplay.sourceId) || sourceId || 'screen:0:0';
+      const liveBounds = (activeLiveDisplay && activeLiveDisplay.bounds) || activeDisplayBounds || screenBounds;
+
       // Physical screen coordinates of the center of the selected region
-      const physCenterX = Math.round((screenBounds.x + selRect.x + selRect.w / 2) * scaleFactor);
-      const physCenterY = Math.round((screenBounds.y + selRect.y + selRect.h / 2) * scaleFactor);
+      const physCenterX = Math.round(centerDipX * liveScale);
+      const physCenterY = Math.round(centerDipY * liveScale);
 
       if (window.snagitAPI && window.snagitAPI.enterLiveScrollMode) {
         await window.snagitAPI.enterLiveScrollMode({
@@ -1085,17 +1173,17 @@
         });
       }
 
-      // Open high-resolution live desktop video stream
+      // Open high-resolution live desktop video stream for the target display
       try {
-        const targetW = Math.round(window.innerWidth * scaleFactor);
-        const targetH = Math.round(window.innerHeight * scaleFactor);
+        const targetW = Math.round(liveBounds.width * liveScale);
+        const targetH = Math.round(liveBounds.height * liveScale);
 
         liveStream = await navigator.mediaDevices.getUserMedia({
           audio: false,
           video: {
             mandatory: {
               chromeMediaSource: 'desktop',
-              chromeMediaSourceId: sourceId || 'screen:0:0',
+              chromeMediaSourceId: liveSourceId,
               minWidth: targetW,
               maxWidth: targetW,
               minHeight: targetH,

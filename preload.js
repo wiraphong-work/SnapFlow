@@ -90,6 +90,14 @@ contextBridge.exposeInMainWorld('snagitAPI', {
   saveFileDialog: (options) => ipcRenderer.invoke('save-file-dialog', options),
   writeFile: (options) => ipcRenderer.invoke('write-file', options),
 
+  // Pin Image to Screen (Always-On-Top Floating Window — Issue #5)
+  pinImage: (payload) => ipcRenderer.invoke('pin-image', payload),
+  resizePinWindow: (payload) => ipcRenderer.send('resize-pin-window', payload),
+  closePinWindow: (pinId) => ipcRenderer.send('close-pin-window', pinId),
+  onPinImageData: (callback) => {
+    ipcRenderer.on('pin-image-data', (event, payload) => callback(payload));
+  },
+
   // Language (TH / EN) & External Links (e.g. Report Issue)
   getLanguage: () => ipcRenderer.invoke('get-language'),
   setLanguage: (lang) => ipcRenderer.invoke('set-language', lang),

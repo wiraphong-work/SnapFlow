@@ -1,25 +1,32 @@
 {
-    "version":  "1.2.6",
-    "releaseDate":  "2026-12-02",
+    "version":  "1.2.7",
+    "releaseDate":  "2026-12-03",
     "repo":  "wiraphong-work/SnapFlow",
     "branch":  "main",
     "changelog":  [
-                      "ยกระดับความปลอดภัยระบบ Auto-Update: ตรวจสอบค่า SHA-256 Checksum, จำกัดโดเมน GitHub Repo และ Allowlist เฉพาะไฟล์แอปก่อนติดตั้ง",
-                      "เปิดใช้งาน Electron Sandbox (sandbox: true) และบล็อกการนำทาง/Popup ออกนอกแอปในทุกหน้าต่าง",
-                      "ปิดช่องโหว่ XSS ในหน้า Window Picker และเพิ่ม Content-Security-Policy (CSP) ครบทั้ง 4 หน้า",
-                      "ล็อกสิทธิ์การเขียนไฟล์ (write-file) ให้เขียนได้เฉพาะพาธที่ผู้ใช้กดเลือกจากหน้าต่าง Save Dialog เท่านั้น",
-                      "จำกัดลิงก์ภายนอก (open-external-url) ให้เปิดเฉพาะ GitHub Repo ของ SnapFlow"
+                      "ฟีเจอร์ใหม่ 📌 Pin Image (Issue #5): ปักหมุดภาพลอยทับหน้าจอตลอดเวลา ลากย้ายข้ามจอได้ ซูมด้วย Scroll ปรับความโปร่งใส และเปิดหลายรูปพร้อมกันได้ (กดปุ่ม 📌 หรือ Ctrl+P)",
+                      "รองรับลากแคปหน้าจอข้ามจากจอ 1 ไปจอ 2 ได้ต่อเนื่องเป็นภาพเดียว (Virtual Multi-Monitor Capture)",
+                      "แถบเมนูด่วน (Quick Bar) เลื่อนได้สุดขอบซ้าย-ขวา-ล่าง และลากย้ายข้ามไปจอ 2 / จอ 3 ได้อิสระ",
+                      "คลิกพื้นที่ว่างหลังวางลูกศร / Callout / กล่อง / วงกลม / Blur จะเคลียร์กรอบเลือกทันทีเหมือน Text และชี้เมาส์เพื่อคลิกขยับใหม่ได้ทุกเมื่อ"
                   ],
     "versions":  [
+                     {
+                         "version":  "1.2.7",
+                         "releaseDate":  "2026-12-03",
+                         "changelog":  [
+                                           "ฟีเจอร์ใหม่ 📌 Pin Image (Issue #5): ปักหมุดภาพลอยทับหน้าจอตลอดเวลา ลากย้ายข้ามจอได้ ซูมด้วย Scroll ปรับความโปร่งใส และเปิดหลายรูปพร้อมกันได้ (กดปุ่ม 📌 หรือ Ctrl+P)",
+                                           "รองรับลากแคปหน้าจอข้ามจากจอ 1 ไปจอ 2 ได้ต่อเนื่องเป็นภาพเดียว (Virtual Multi-Monitor Capture)",
+                                           "แถบเมนูด่วน (Quick Bar) เลื่อนได้สุดขอบซ้าย-ขวา-ล่าง และลากย้ายข้ามไปจอ 2 / จอ 3 ได้อิสระ",
+                                           "คลิกพื้นที่ว่างหลังวางลูกศร / Callout / กล่อง / วงกลม / Blur จะเคลียร์กรอบเลือกทันทีเหมือน Text และชี้เมาส์เพื่อคลิกขยับใหม่ได้ทุกเมื่อ"
+                                       ],
+                         "downloadUrl":  "https://raw.githubusercontent.com/wiraphong-work/SnapFlow/main/releases/v1.2.7.zip",
+                         "sha256":  "70a832ae24628b89ad1aa5f2f7f9da20b1634e4c5c6a1cb31593cad65b6f22f6"
+                     },
                      {
                          "version":  "1.2.6",
                          "releaseDate":  "2026-12-02",
                          "changelog":  [
-                                           "ยกระดับความปลอดภัยระบบ Auto-Update: ตรวจสอบค่า SHA-256 Checksum, จำกัดโดเมน GitHub Repo และ Allowlist เฉพาะไฟล์แอปก่อนติดตั้ง",
-                                           "เปิดใช้งาน Electron Sandbox (sandbox: true) และบล็อกการนำทาง/Popup ออกนอกแอปในทุกหน้าต่าง",
-                                           "ปิดช่องโหว่ XSS ในหน้า Window Picker และเพิ่ม Content-Security-Policy (CSP) ครบทั้ง 4 หน้า",
-                                           "ล็อกสิทธิ์การเขียนไฟล์ (write-file) ให้เขียนได้เฉพาะพาธที่ผู้ใช้กดเลือกจากหน้าต่าง Save Dialog เท่านั้น",
-                                           "จำกัดลิงก์ภายนอก (open-external-url) ให้เปิดเฉพาะ GitHub Repo ของ SnapFlow"
+                                           "Security Hardening: SHA-256 Updater + URL Allowlist, Electron Sandbox, Window Picker XSS Fix + CSP, Save-Dialog-only write-file lock"
                                        ],
                          "downloadUrl":  "https://raw.githubusercontent.com/wiraphong-work/SnapFlow/main/releases/v1.2.6.zip",
                          "sha256":  "1c26ea9c5f40ca54a0c9b079f43c9bb380a1ebf4b894665610e12cb997cabbcb"
@@ -61,5 +68,5 @@
                          "sha256":  "3abb0242598d5719848837d4fa48f045412a74e85e8e8f215c0dbd5940bb0eb8"
                      }
                  ],
-    "sha256":  "1c26ea9c5f40ca54a0c9b079f43c9bb380a1ebf4b894665610e12cb997cabbcb"
+    "sha256":  "70a832ae24628b89ad1aa5f2f7f9da20b1634e4c5c6a1cb31593cad65b6f22f6"
 }

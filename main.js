@@ -111,12 +111,13 @@ let isLiveScrollActive = false;
 let wasMainVisibleBeforeSnip = false;
 const isHiddenLaunch = process.argv.includes('--hidden');
 
-// Snagit OneClick Floating Edge Widget Configuration ("ติ่งลัดขอบจอ")
+// Snagit OneClick Floating Edge Widget Configuration ("แถบเมนูด่วน Quick Bar")
 const widgetConfigFile = path.join(app.getPath('userData'), 'widget_config.json');
 const DEFAULT_WIDGET_CONFIG = {
   enabled: true,
   edge: 'top', // 'top' | 'right' | 'left'
-  offsetRatio: 0.68
+  offsetRatio: 0.68,
+  displayId: null
 };
 
 function readWidgetConfig() {
@@ -127,7 +128,8 @@ function readWidgetConfig() {
       return {
         enabled: parsed.enabled !== undefined ? !!parsed.enabled : true,
         edge: ['top', 'right', 'left'].includes(parsed.edge) ? parsed.edge : 'top',
-        offsetRatio: typeof parsed.offsetRatio === 'number' ? Math.max(0.08, Math.min(0.92, parsed.offsetRatio)) : 0.68
+        offsetRatio: typeof parsed.offsetRatio === 'number' ? Math.max(0.0, Math.min(1.0, parsed.offsetRatio)) : 0.68,
+        displayId: parsed.displayId !== undefined ? parsed.displayId : null
       };
     }
   } catch (err) {
@@ -141,7 +143,8 @@ function writeWidgetConfig(cfg) {
     const clean = {
       enabled: cfg.enabled !== undefined ? !!cfg.enabled : true,
       edge: ['top', 'right', 'left'].includes(cfg.edge) ? cfg.edge : 'top',
-      offsetRatio: typeof cfg.offsetRatio === 'number' ? Math.max(0.08, Math.min(0.92, cfg.offsetRatio)) : 0.68
+      offsetRatio: typeof cfg.offsetRatio === 'number' ? Math.max(0.0, Math.min(1.0, cfg.offsetRatio)) : 0.68,
+      displayId: cfg.displayId !== undefined ? cfg.displayId : null
     };
     fs.writeFileSync(widgetConfigFile, JSON.stringify(clean, null, 2), 'utf8');
     return clean;
@@ -557,28 +560,40 @@ function formatAcceleratorForMenu(accelerator) {
     .replace(/\+/g, '+');
 }
 
-// Create / Manage Snagit OneClick Floating Edge Widget ("ติ่งลัดขอบจอ")
+// Create / Manage SnapFlow Floating Quick Bar (Multi-Monitor & Full-Edge Sliding)
 const WIDGET_WIN_W = 380;
-const WIDGET_WIN_H = 560;
+const WIDGET_WIN_H = 540;
+
+function getWidgetDisplay(cfg) {
+  const all = screen.getAllDisplays();
+  if (cfg && cfg.displayId !== null && cfg.displayId !== undefined) {
+    const found = all.find((d) => String(d.id) === String(cfg.displayId));
+    if (found) return found;
+  }
+  return screen.getPrimaryDisplay();
+}
 
 function computeWidgetWindowBounds(cfg) {
-  const primaryDisplay = screen.getPrimaryDisplay();
-  const b = primaryDisplay.bounds;
-  const work = primaryDisplay.workArea;
-  const ratio = typeof cfg.offsetRatio === 'number' ? cfg.offsetRatio : 0.68;
+  const disp = getWidgetDisplay(cfg);
+  const b = disp.bounds;
+  const work = disp.workArea;
+  const ratio = typeof cfg.offsetRatio === 'number' ? Math.max(0.0, Math.min(1.0, cfg.offsetRatio)) : 0.68;
 
   if (cfg.edge === 'right') {
     const x = b.x + b.width - WIDGET_WIN_W;
-    const y = Math.round(work.y + Math.max(20, Math.min(work.height - WIDGET_WIN_H - 20, (work.height - WIDGET_WIN_H) * ratio)));
+    const maxOffset = Math.max(0, work.height - WIDGET_WIN_H);
+    const y = Math.round(work.y + maxOffset * ratio);
     return { x, y, width: WIDGET_WIN_W, height: WIDGET_WIN_H };
   }
   if (cfg.edge === 'left') {
     const x = b.x;
-    const y = Math.round(work.y + Math.max(20, Math.min(work.height - WIDGET_WIN_H - 20, (work.height - WIDGET_WIN_H) * ratio)));
+    const maxOffset = Math.max(0, work.height - WIDGET_WIN_H);
+    const y = Math.round(work.y + maxOffset * ratio);
     return { x, y, width: WIDGET_WIN_W, height: WIDGET_WIN_H };
   }
-  // Default: 'top'
-  const x = Math.round(b.x + Math.max(20, Math.min(b.width - WIDGET_WIN_W - 20, (b.width - WIDGET_WIN_W) * ratio)));
+  // Default: 'top' — allow sliding all the way from far-left to far-right of the monitor!
+  const maxOffset = Math.max(0, b.width - WIDGET_WIN_W);
+  const x = Math.round(b.x + maxOffset * ratio);
   const y = b.y;
   return { x, y, width: WIDGET_WIN_W, height: WIDGET_WIN_H };
 }
@@ -982,6 +997,59 @@ async function captureQuickFullscreenDirect() {
   }
 }
 
+// Helper: Capture ALL connected displays for seamless cross-monitor drag capture!
+async function captureAllDisplaysSnapshot() {
+  const cursorPt = screen.getCursorScreenPoint();
+  const activeDisplay = screen.getDisplayNearestPoint(cursorPt) || screen.getPrimaryDisplay();
+  const allDisplays = screen.getAllDisplays();
+
+  const minX = Math.min(...allDisplays.map((d) => d.bounds.x));
+  const minY = Math.min(...allDisplays.map((d) => d.bounds.y));
+  const maxX = Math.max(...allDisplays.map((d) => d.bounds.x + d.bounds.width));
+  const maxY = Math.max(...allDisplays.map((d) => d.bounds.y + d.bounds.height));
+  const virtualBounds = {
+    x: minX,
+    y: minY,
+    width: maxX - minX,
+    height: maxY - minY
+  };
+
+  const maxNatW = Math.max(...allDisplays.map((d) => Math.round(d.bounds.width * (d.scaleFactor || 1))));
+  const maxNatH = Math.max(...allDisplays.map((d) => Math.round(d.bounds.height * (d.scaleFactor || 1))));
+
+  const sources = await desktopCapturer.getSources({
+    types: ['screen'],
+    thumbnailSize: { width: maxNatW, height: maxNatH }
+  });
+
+  if (!sources || sources.length === 0) {
+    return { virtualBounds, activeDisplay, displays: [] };
+  }
+
+  const displays = allDisplays.map((disp, idx) => {
+    let matched = sources.find((s) => String(s.display_id) === String(disp.id));
+    if (!matched && sources[idx]) matched = sources[idx];
+    if (!matched) matched = sources[0];
+    return {
+      id: disp.id,
+      sourceId: matched ? matched.id : '',
+      image: (matched && !matched.thumbnail.isEmpty()) ? matched.thumbnail.toDataURL() : '',
+      bounds: disp.bounds,
+      scale: disp.scaleFactor || 1,
+      isActive: disp.id === activeDisplay.id
+    };
+  }).filter((d) => !!d.image);
+
+  debugLog('Virtual multi-monitor capture:', {
+    cursorPt,
+    virtualBounds,
+    activeDisplayId: activeDisplay.id,
+    displayCount: displays.length
+  });
+
+  return { virtualBounds, activeDisplay, displays };
+}
+
 async function startDesktopSnipFlow(initialMode = 'all-in-one') {
   try {
     wasMainVisibleBeforeSnip = !!(mainWindow && mainWindow.isVisible());
@@ -996,10 +1064,10 @@ async function startDesktopSnipFlow(initialMode = 'all-in-one') {
     // Pre-warm WinScroll helper in background so clicking yellow scroll arrows is instant
     ensureWinScrollHelper().catch(() => { });
 
-    // Capture the exact monitor where the mouse cursor currently resides (multi-monitor support!)
-    const { targetDisplay, scale, source } = await captureDisplayUnderCursor();
+    // Capture ALL monitors simultaneously so users can drag freely across Monitor 1 <-> Monitor 2!
+    const { virtualBounds, activeDisplay, displays } = await captureAllDisplaysSnapshot();
 
-    if (!source || source.thumbnail.isEmpty()) {
+    if (!displays || displays.length === 0) {
       console.warn('desktopCapturer returned no sources or empty thumbnail');
       restoreOverlayStateAfterSnip();
       if (mainWindow && wasMainVisibleBeforeSnip) {
@@ -1009,11 +1077,14 @@ async function startDesktopSnipFlow(initialMode = 'all-in-one') {
       return;
     }
 
+    const activeEntry = displays.find((d) => d.isActive) || displays[0];
     currentSnipData = {
-      image: source.thumbnail.toDataURL(),
-      sourceId: source.id,
-      bounds: targetDisplay.bounds,
-      scale: scale,
+      image: activeEntry.image,
+      sourceId: activeEntry.sourceId,
+      bounds: virtualBounds,
+      activeBounds: activeDisplay.bounds,
+      scale: activeEntry.scale || 1,
+      displays,
       initialMode: initialMode || 'all-in-one'
     };
 
@@ -1022,13 +1093,12 @@ async function startDesktopSnipFlow(initialMode = 'all-in-one') {
       snipperWindow = null;
     }
 
-    // Use explicit bounds + screen-saver alwaysOnTop (fullscreen: false) so Windows multi-monitor
-    // never snaps the overlay back to the primary display!
+    // Span the entire virtual desktop across all monitors seamlessly!
     snipperWindow = new BrowserWindow({
-      x: targetDisplay.bounds.x,
-      y: targetDisplay.bounds.y,
-      width: targetDisplay.bounds.width,
-      height: targetDisplay.bounds.height,
+      x: virtualBounds.x,
+      y: virtualBounds.y,
+      width: virtualBounds.width,
+      height: virtualBounds.height,
       frame: false,
       transparent: true,
       alwaysOnTop: true,
@@ -1049,14 +1119,14 @@ async function startDesktopSnipFlow(initialMode = 'all-in-one') {
     hardenWebContents(snipperWindow.webContents);
 
     try {
-      snipperWindow.setBounds(targetDisplay.bounds);
+      snipperWindow.setBounds(virtualBounds);
       snipperWindow.setAlwaysOnTop(true, 'screen-saver');
     } catch (_) { }
 
     snipperWindow.loadFile(path.join(__dirname, 'src', 'snipper.html'));
     snipperWindow.once('ready-to-show', () => {
       if (snipperWindow && !snipperWindow.isDestroyed()) {
-        try { snipperWindow.setBounds(targetDisplay.bounds); } catch (_) { }
+        try { snipperWindow.setBounds(virtualBounds); } catch (_) { }
         snipperWindow.show();
         snipperWindow.focus();
       }
@@ -1446,25 +1516,27 @@ ipcMain.on('set-widget-interactive', (event, interactive) => {
 
 ipcMain.on('move-widget', (event, { screenX, screenY }) => {
   if (!widgetWindow || widgetWindow.isDestroyed()) return;
-  const primaryDisplay = screen.getPrimaryDisplay();
-  const b = primaryDisplay.bounds;
-  const work = primaryDisplay.workArea;
+  // Support dragging Quick Bar smoothly across ALL monitors (Monitor 1, 2, 3...) and full edge-to-edge!
+  const targetDisplay = screen.getDisplayNearestPoint({ x: Math.round(screenX), y: Math.round(screenY) }) || screen.getPrimaryDisplay();
+  const b = targetDisplay.bounds;
+  const work = targetDisplay.workArea;
 
   const distTop = Math.abs(screenY - b.y);
   const distRight = Math.abs((b.x + b.width) - screenX);
   const distLeft = Math.abs(screenX - b.x);
 
   const cfg = readWidgetConfig();
+  cfg.displayId = targetDisplay.id;
   let newEdge = 'top';
   if (distRight < 85 && distRight < distTop) {
     newEdge = 'right';
-    cfg.offsetRatio = Math.max(0.08, Math.min(0.92, (screenY - work.y - 40) / Math.max(1, work.height - WIDGET_WIN_H)));
+    cfg.offsetRatio = Math.max(0.0, Math.min(1.0, (screenY - work.y - 40) / Math.max(1, work.height - WIDGET_WIN_H)));
   } else if (distLeft < 85 && distLeft < distTop) {
     newEdge = 'left';
-    cfg.offsetRatio = Math.max(0.08, Math.min(0.92, (screenY - work.y - 40) / Math.max(1, work.height - WIDGET_WIN_H)));
+    cfg.offsetRatio = Math.max(0.0, Math.min(1.0, (screenY - work.y - 40) / Math.max(1, work.height - WIDGET_WIN_H)));
   } else {
     newEdge = 'top';
-    cfg.offsetRatio = Math.max(0.08, Math.min(0.92, (screenX - b.x - WIDGET_WIN_W / 2) / Math.max(1, b.width - WIDGET_WIN_W)));
+    cfg.offsetRatio = Math.max(0.0, Math.min(1.0, (screenX - b.x - WIDGET_WIN_W / 2) / Math.max(1, b.width - WIDGET_WIN_W)));
   }
 
   const edgeChanged = cfg.edge !== newEdge;
@@ -1475,6 +1547,107 @@ ipcMain.on('move-widget', (event, { screenX, screenY }) => {
   widgetWindow.setBounds(wb);
   if (edgeChanged) {
     widgetWindow.webContents.send('widget-edge-changed', cfg);
+  }
+});
+
+// ==========================================================
+// PIN IMAGE TO SCREEN (Always-On-Top Floating Reference Windows — Issue #5)
+// ==========================================================
+const pinnedWindows = new Map();
+
+ipcMain.handle('pin-image', async (event, { dataUrl, width, height }) => {
+  try {
+    if (!dataUrl || typeof dataUrl !== 'string' || !dataUrl.startsWith('data:image/')) {
+      return { success: false, error: 'Invalid image data' };
+    }
+    const imgW = Math.max(120, Math.round(width || 480));
+    const imgH = Math.max(80, Math.round(height || 320));
+
+    const cursorPt = screen.getCursorScreenPoint();
+    const disp = screen.getDisplayNearestPoint(cursorPt) || screen.getPrimaryDisplay();
+    const work = disp.workArea;
+
+    // Fit nicely within 62% of screen if screenshot is large
+    const maxInitW = Math.round(work.width * 0.62);
+    const maxInitH = Math.round(work.height * 0.62);
+    const initScale = Math.min(1.0, maxInitW / imgW, maxInitH / imgH);
+    const winW = Math.max(160, Math.round(imgW * initScale) + 16);
+    const winH = Math.max(110, Math.round(imgH * initScale) + 16);
+
+    const cascade = (pinnedWindows.size % 6) * 28;
+    const x = Math.round(work.x + Math.max(20, (work.width - winW) / 2) + cascade);
+    const y = Math.round(work.y + Math.max(20, (work.height - winH) / 2) + cascade);
+
+    const pinId = `pin_${Date.now()}_${Math.floor(Math.random() * 1000)}`;
+    const pinWin = new BrowserWindow({
+      x,
+      y,
+      width: winW,
+      height: winH,
+      frame: false,
+      transparent: true,
+      alwaysOnTop: true,
+      skipTaskbar: true,
+      resizable: false,
+      hasShadow: false,
+      show: false,
+      webPreferences: {
+        preload: path.join(__dirname, 'preload.js'),
+        contextIsolation: true,
+        nodeIntegration: false,
+        sandbox: true
+      }
+    });
+
+    hardenWebContents(pinWin.webContents);
+    try {
+      pinWin.setAlwaysOnTop(true, 'screen-saver');
+    } catch (_) { }
+
+    pinnedWindows.set(pinId, pinWin);
+    pinWin.on('closed', () => {
+      pinnedWindows.delete(pinId);
+    });
+
+    pinWin.loadFile(path.join(__dirname, 'src', 'pin-window.html'));
+    pinWin.webContents.once('did-finish-load', () => {
+      if (!pinWin.isDestroyed()) {
+        pinWin.webContents.send('pin-image-data', {
+          pinId,
+          dataUrl,
+          width: imgW,
+          height: imgH,
+          initialScale: initScale
+        });
+        pinWin.show();
+      }
+    });
+
+    return { success: true, pinId };
+  } catch (err) {
+    debugLog('pin-image error:', err);
+    return { success: false, error: err.message };
+  }
+});
+
+ipcMain.on('resize-pin-window', (event, { pinId, width, height }) => {
+  const win = pinnedWindows.get(pinId);
+  if (!win || win.isDestroyed()) return;
+  try {
+    const cur = win.getBounds();
+    const newW = Math.max(140, Math.min(2600, Math.round(width)));
+    const newH = Math.max(100, Math.min(2000, Math.round(height)));
+    // Zoom smoothly around window center
+    const newX = Math.round(cur.x + (cur.width - newW) / 2);
+    const newY = Math.round(cur.y + (cur.height - newH) / 2);
+    win.setBounds({ x: newX, y: newY, width: newW, height: newH });
+  } catch (_) { }
+});
+
+ipcMain.on('close-pin-window', (event, pinId) => {
+  const win = pinnedWindows.get(pinId);
+  if (win && !win.isDestroyed()) {
+    win.close();
   }
 });
 
