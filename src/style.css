@@ -1837,6 +1837,146 @@ body {
   gap: 10px;
 }
 
+/* Built-in AI / MCP Setup Modal */
+.mcp-setup-dialog {
+  width: 92vw;
+  max-width: 620px;
+  max-height: 88vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.mcp-modal-body {
+  padding: 16px 20px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  overflow-y: auto;
+  background: #F8FAFC;
+}
+
+.mcp-status-banner {
+  padding: 10px 14px;
+  border-radius: 10px;
+  border: 1px solid #BBF7D0;
+  background: #F0FDF4;
+  color: #166534;
+  font-size: 12.5px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.mcp-status-banner.offline {
+  border-color: #FECACA;
+  background: #FEF2F2;
+  color: #991B1B;
+}
+
+.mcp-section-title {
+  font-size: 12.5px;
+  font-weight: 800;
+  color: #1E293B;
+  margin-bottom: 8px;
+}
+
+.mcp-client-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.mcp-client-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  background: #FFFFFF;
+  border: 1px solid #E2E8F0;
+  border-radius: 10px;
+}
+
+.mcp-client-row.installed {
+  border-color: #86EFAC;
+  background: #F0FDF4;
+}
+
+.mcp-client-info {
+  min-width: 0;
+  flex: 1;
+}
+
+.mcp-client-name {
+  font-size: 13px;
+  font-weight: 800;
+  color: #0F172A;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.mcp-client-path {
+  font-size: 11px;
+  color: #64748B;
+  font-family: var(--font-mono);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-top: 2px;
+}
+
+.mcp-feature-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.mcp-feature-chip {
+  padding: 8px 10px;
+  background: #FFFFFF;
+  border: 1px solid #E2E8F0;
+  border-radius: 9px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.mcp-feature-chip strong {
+  font-size: 12px;
+  color: #0F172A;
+}
+
+.mcp-feature-chip span {
+  font-size: 11px;
+  color: #64748B;
+}
+
+.mcp-snippet-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.mcp-code-box {
+  margin: 0;
+  padding: 10px 12px;
+  background: #0F172A;
+  color: #E2E8F0;
+  border-radius: 9px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 1.5;
+  overflow-x: auto;
+  max-height: 165px;
+  user-select: text;
+}
+
 .whats-new-cta {
   padding: 9px 22px !important;
   font-size: 13.5px !important;

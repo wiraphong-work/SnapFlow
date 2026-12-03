@@ -82,6 +82,16 @@ class SnagitApp {
       });
     }
 
+    if (window.snagitAPI && window.snagitAPI.onMcpHistoryUpdated) {
+      window.snagitAPI.onMcpHistoryUpdated(async (payload) => {
+        const prevActiveId = this.activeShelfId;
+        await this.reloadCapturesHistorySilent(payload && payload.selectCaptureId ? payload.selectCaptureId : prevActiveId);
+        if (payload && payload.toast) {
+          this.showToast(payload.toast);
+        }
+      });
+    }
+
     // Load persistent captures library
     this.loadCapturesHistory();
     this.setupHistoryLibraryModal();
@@ -89,6 +99,7 @@ class SnagitApp {
     this.setupOneClickWidgetToggle();
     this.setupLanguageSwitcher();
     this.setupAppUpdater();
+    this.setupMcpModal();
   }
 
   // 1. WINDOW CONTROLS (Electron titlebar & autostart)
@@ -1095,6 +1106,7 @@ class SnagitApp {
       // Close open modal on Escape
       if (e.key === 'Escape' && hasOpenModal) {
         const wnModal = document.getElementById('modal-whats-new');
+        const mcpModal = document.getElementById('modal-mcp-setup');
         const libModal = document.getElementById('modal-history-library');
         const updModal = document.getElementById('modal-app-updater');
         const setModal = document.getElementById('modal-settings');
@@ -1104,6 +1116,7 @@ class SnagitApp {
           if (this._markWhatsNewSeen) this._markWhatsNewSeen();
           return;
         }
+        if (mcpModal && mcpModal.style.display !== 'none') { mcpModal.style.display = 'none'; return; }
         if (libModal && libModal.style.display !== 'none') { libModal.style.display = 'none'; return; }
         if (updModal && updModal.style.display !== 'none') { updModal.style.display = 'none'; return; }
         if (setModal && setModal.style.display !== 'none') { setModal.style.display = 'none'; return; }
@@ -1456,6 +1469,36 @@ class SnagitApp {
       } catch (err) {
         console.error('Failed to load captures history:', err);
       }
+    }
+  }
+
+  async reloadCapturesHistorySilent(targetId = null) {
+    if (!window.snagitAPI || !window.snagitAPI.getCapturesHistory) return;
+    try {
+      const prevMap = new Map(this.shelfItems.map(i => [i.id, i]));
+      const items = await window.snagitAPI.getCapturesHistory();
+      this.shelfItems = (items || []).map(i => {
+        const old = prevMap.get(i.id);
+        return {
+          ...i,
+          pinned: !!i.pinned,
+          pinnedAt: i.pinned ? (typeof i.pinnedAt === 'number' ? i.pinnedAt : (i.timestamp || parseInt(i.id, 10) || 0)) : null,
+          baseDataUrl: (old && old.dataUrl === i.dataUrl && old.baseDataUrl) ? old.baseDataUrl : i.dataUrl,
+          annotations: (old && old.dataUrl === i.dataUrl && old.annotations) ? old.annotations : [],
+          stepNumber: (old && old.dataUrl === i.dataUrl && old.stepNumber) ? old.stepNumber : 1
+        };
+      });
+      this.sortShelfItems();
+      this.renderShelf();
+      if (this.combiner) this.combiner.renderHistoryPicker();
+      if (targetId) {
+        const found = this.shelfItems.find(i => String(i.id) === String(targetId));
+        if (found) {
+          this.loadShelfItemIntoEditor(found);
+        }
+      }
+    } catch (err) {
+      console.warn('Failed to reload captures history:', err);
     }
   }
 
@@ -2793,6 +2836,111 @@ class SnagitApp {
 
     // Automatic background check 3s after startup (alerts immediately if new version is available!)
     setTimeout(() => runCheck(true).catch(() => {}), 3000);
+  }
+
+  // 13. BUILT-IN AI / MCP 1-CLICK SETUP MODAL
+  setupMcpModal() {
+    const btnOpen = document.getElementById('btn-open-mcp');
+    const modal = document.getElementById('modal-mcp-setup');
+    const btnClose = document.getElementById('btn-close-mcp-modal');
+    const statusBanner = document.getElementById('mcp-bridge-status');
+    const clientList = document.getElementById('mcp-client-list');
+    const snippetEl = document.getElementById('mcp-config-snippet');
+    const btnCopy = document.getElementById('btn-copy-mcp-config');
+
+    if (!btnOpen || !modal || !window.snagitAPI || !window.snagitAPI.getMcpSetupInfo) return;
+
+    let lastSnippet = '';
+
+    const escapeHtml = (s) => String(s || '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;');
+
+    const refreshMcpUI = async () => {
+      try {
+        const info = await window.snagitAPI.getMcpSetupInfo();
+        if (!info) return;
+        lastSnippet = info.configSnippet || '';
+        if (snippetEl) snippetEl.textContent = lastSnippet;
+
+        const isEn = window.SnapFlowI18n && window.SnapFlowI18n.getLang() === 'en';
+        if (statusBanner) {
+          if (info.bridgeActive && info.serverExists) {
+            statusBanner.classList.remove('offline');
+            statusBanner.textContent = isEn
+              ? `🟢 Built-in MCP Ready (127.0.0.1:${info.bridgePort}) • Zero Node.js required`
+              : `🟢 MCP ในตัวพร้อมใช้งาน (127.0.0.1:${info.bridgePort}) • ไม่ต้องลง Node.js เพิ่ม`;
+          } else {
+            statusBanner.classList.add('offline');
+            statusBanner.textContent = isEn
+              ? '⚠️ Built-in MCP bridge is initializing...'
+              : '⚠️ กำลังเริ่มต้นระบบ MCP Bridge...';
+          }
+        }
+
+        if (clientList && Array.isArray(info.clients)) {
+          clientList.innerHTML = '';
+          info.clients.forEach((c) => {
+            const row = document.createElement('div');
+            row.className = `mcp-client-row ${c.installed ? 'installed' : ''}`;
+            const badge = c.installed
+              ? `<span class="ver-badge-cur">${isEn ? 'Connected' : 'เชื่อมต่อแล้ว'}</span>`
+              : `<span class="ver-badge-local">${isEn ? 'Not connected' : 'ยังไม่เชื่อมต่อ'}</span>`;
+            const btnLabel = c.installed
+              ? (isEn ? '🔄 Sync Path' : '🔄 อัปเดตพาธ')
+              : (isEn ? '⚡ 1-Click Setup' : '⚡ เชื่อมต่อ 1 คลิก');
+
+            row.innerHTML = `
+              <div class="mcp-client-info">
+                <div class="mcp-client-name">${escapeHtml(c.name)} ${badge}</div>
+                <div class="mcp-client-path" title="${escapeHtml(c.configPath)}">${escapeHtml(c.configPath)}</div>
+              </div>
+              <button class="btn ${c.installed ? 'btn-secondary' : 'btn-primary'} btn-mcp-install" style="padding: 6px 11px; font-size: 11.5px; white-space: nowrap;">${btnLabel}</button>
+            `;
+            const btn = row.querySelector('.btn-mcp-install');
+            if (btn) {
+              btn.onclick = async () => {
+                btn.disabled = true;
+                const res = await window.snagitAPI.installMcpClient(c.id);
+                btn.disabled = false;
+                if (res && res.success) {
+                  this.showToast(isEn
+                    ? `✅ Connected SnapFlow MCP to ${c.name}! Restart ${c.name} to activate.`
+                    : `✅ เชื่อมต่อ SnapFlow MCP กับ ${c.name} เรียบร้อย! (รีเฟรช/เปิด ${c.name} ใหม่เพื่อเริ่มใช้งาน)`);
+                  await refreshMcpUI();
+                } else {
+                  this.showToast('⚠️ ' + (res?.error || 'Setup failed'));
+                }
+              };
+            }
+            clientList.appendChild(row);
+          });
+        }
+      } catch (err) {
+        console.warn('refreshMcpUI error:', err);
+      }
+    };
+
+    btnOpen.onclick = async () => {
+      modal.style.display = 'flex';
+      await refreshMcpUI();
+    };
+    if (btnClose) btnClose.onclick = () => { modal.style.display = 'none'; };
+    modal.onclick = (e) => { if (e.target === modal) modal.style.display = 'none'; };
+
+    if (btnCopy) {
+      btnCopy.onclick = async () => {
+        if (!lastSnippet) return;
+        if (window.snagitAPI.copyTextToClipboard) {
+          await window.snagitAPI.copyTextToClipboard(lastSnippet);
+        } else if (navigator.clipboard) {
+          await navigator.clipboard.writeText(lastSnippet);
+        }
+        const isEn = window.SnapFlowI18n && window.SnapFlowI18n.getLang() === 'en';
+        this.showToast(isEn ? '📋 Copied MCP JSON config to clipboard!' : '📋 คัดลอก Config JSON ลงคลิปบอร์ดแล้ว!');
+      };
+    }
   }
 
   // Toast Notification

@@ -519,7 +519,7 @@
   <!-- Top Instructional Banner -->
   <div class="snip-banner" id="banner">
     <span class="banner-dot"></span>
-    <span id="banner-text">ลากเมาส์ครอบพื้นที่แล้วปล่อยเพื่อแคปและบันทึกทันที หรือคลิกลูกศรสีเหลือง ↓ → เพื่อแคปเลื่อนหน้าจอ</span>
+    <span id="banner-text">ชี้เมาส์จับกรอบอัตโนมัติแล้วคลิกเพื่อแคปทันที หรือลากเมาส์ครอบพื้นที่เอง (กด Shift เพื่อเลือกทั้งหน้าต่าง)</span>
     <span class="banner-sep">|</span>
     <span><span class="banner-key">Esc</span> หรือคลิกขวาเพื่อยกเลิก</span>
   </div>
@@ -686,6 +686,7 @@
     function resizeCanvas() {
       canvas.width = window.innerWidth;
       canvas.height = window.innerHeight;
+      positionOverlaysOnActiveDisplay();
       render();
     }
     window.addEventListener('resize', resizeCanvas);
@@ -717,15 +718,71 @@
     }
 
     let displaysList = [];
+    let autoRegions = [];
+    let hoveredAutoRegion = null;
     let activeDisplayBounds = null;
     let activeLiveDisplay = null;
+    let dragHasMoved = false;
+
+    function dipRectToCanvas(r) {
+      const rx = canvas.width / Math.max(1, screenBounds.width);
+      const ry = canvas.height / Math.max(1, screenBounds.height);
+      const x = Math.max(0, Math.round((r.x - screenBounds.x) * rx));
+      const y = Math.max(0, Math.round((r.y - screenBounds.y) * ry));
+      const w = Math.max(1, Math.min(canvas.width - x, Math.round(r.width * rx)));
+      const h = Math.max(1, Math.min(canvas.height - y, Math.round(r.height * ry)));
+      return { x, y, w, h };
+    }
+
+    function findAutoDetectedRegion(canvasX, canvasY, preferWholeWindow = false) {
+      if (!screenBounds || canvas.width <= 0 || canvas.height <= 0) return null;
+      const dipX = screenBounds.x + (canvasX / canvas.width) * screenBounds.width;
+      const dipY = screenBounds.y + (canvasY / canvas.height) * screenBounds.height;
+
+      // 1. Walk visible windows in exact Z-order (front-most first!)
+      for (const win of autoRegions) {
+        if (dipX >= win.x && dipX <= win.x + win.width && dipY >= win.y && dipY <= win.y + win.height) {
+          // If pointer is near the window's top titlebar or Shift is held, select the full window
+          const nearTitlebar = (dipY - win.y) < 34;
+          if (!preferWholeWindow && !nearTitlebar && Array.isArray(win.children) && win.children.length > 0) {
+            let bestChild = null;
+            let bestArea = Infinity;
+            for (const ch of win.children) {
+              if (dipX >= ch.x && dipX <= ch.x + ch.width && dipY >= ch.y && dipY <= ch.y + ch.height) {
+                const area = ch.width * ch.height;
+                if (area < bestArea) {
+                  bestArea = area;
+                  bestChild = ch;
+                }
+              }
+            }
+            if (bestChild) {
+              return { ...dipRectToCanvas(bestChild), title: win.title || 'UI Region', isChild: true };
+            }
+          }
+          return { ...dipRectToCanvas(win), title: win.title || 'Window', isChild: false };
+        }
+      }
+
+      // 2. Fallback: highlight the entire monitor under the cursor
+      const disp = displaysList.find((d) =>
+        dipX >= d.bounds.x && dipX <= d.bounds.x + d.bounds.width &&
+        dipY >= d.bounds.y && dipY <= d.bounds.y + d.bounds.height
+      );
+      if (disp && disp.bounds) {
+        return { ...dipRectToCanvas(disp.bounds), title: 'Full Screen', isMonitor: true };
+      }
+      return null;
+    }
 
     function positionOverlaysOnActiveDisplay() {
       if (!activeDisplayBounds || !screenBounds) return;
-      const ox = activeDisplayBounds.x - screenBounds.x;
-      const oy = activeDisplayBounds.y - screenBounds.y;
-      const aw = activeDisplayBounds.width;
-      const ah = activeDisplayBounds.height;
+      const rx = window.innerWidth / Math.max(1, screenBounds.width);
+      const ry = window.innerHeight / Math.max(1, screenBounds.height);
+      const ox = (activeDisplayBounds.x - screenBounds.x) * rx;
+      const oy = (activeDisplayBounds.y - screenBounds.y) * ry;
+      const aw = activeDisplayBounds.width * rx;
+      const ah = activeDisplayBounds.height * ry;
 
       // Center top banner on the active monitor so it's never split across a monitor bezel!
       if (banner) {
@@ -787,6 +844,7 @@
           screenBounds = snipData.bounds || { x: 0, y: 0, width: window.innerWidth, height: window.innerHeight };
           activeDisplayBounds = snipData.activeBounds || screenBounds;
           displaysList = Array.isArray(snipData.displays) ? snipData.displays : [];
+          autoRegions = Array.isArray(snipData.regions) ? snipData.regions : [];
           sourceId = snipData.sourceId || null;
           initialMode = snipData.initialMode || 'all-in-one';
 
@@ -944,8 +1002,12 @@
             ctx.fillRect(px - 3, py - 3, anchorSize, anchorSize);
           }
 
-          // Dimension badge at top-left of selection
-          const dimText = `${Math.round(selW * scaleFactor)} × ${Math.round(selH * scaleFactor)} px`;
+          // Dimension badge at top-left of selection (exact native pixels across mixed-DPI & multi-monitor)
+          const srcW = (fullImg && (fullImg.naturalWidth || fullImg.width)) || (w * scaleFactor);
+          const srcH = (fullImg && (fullImg.naturalHeight || fullImg.height)) || (h * scaleFactor);
+          const outW = Math.max(1, Math.round((selW / Math.max(1, w)) * srcW));
+          const outH = Math.max(1, Math.round((selH / Math.max(1, h)) * srcH));
+          const dimText = `${outW} × ${outH} px`;
           ctx.font = '700 12px monospace';
           const textWidth = ctx.measureText(dimText).width;
           const badgeW = textWidth + 16;
@@ -966,9 +1028,64 @@
           ctx.restore();
         }
       } else {
+        // Snagit Smart Auto-Detect Region highlight on hover (before dragging!)
+        if (hoveredAutoRegion && hoveredAutoRegion.w > 12 && hoveredAutoRegion.h > 12) {
+          const { x: hx, y: hy, w: hw, h: hh, title: hTitle } = hoveredAutoRegion;
+          ctx.save();
+          ctx.beginPath();
+          ctx.rect(hx, hy, hw, hh);
+          ctx.clip();
+          ctx.drawImage(fullImg, 0, 0, w, h);
+          ctx.restore();
+
+          ctx.save();
+          ctx.strokeStyle = '#FFB300';
+          ctx.lineWidth = 3;
+          ctx.shadowColor = 'rgba(255, 179, 0, 0.55)';
+          ctx.shadowBlur = 10;
+          ctx.strokeRect(hx + 1.5, hy + 1.5, Math.max(1, hw - 3), Math.max(1, hh - 3));
+          ctx.shadowBlur = 0;
+
+          // Subtle inner dashed frame for crisp Snagit look
+          ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+          ctx.lineWidth = 1;
+          ctx.setLineDash([6, 4]);
+          ctx.strokeRect(hx + 4, hy + 4, Math.max(1, hw - 8), Math.max(1, hh - 8));
+          ctx.setLineDash([]);
+
+          // Smart region label + native pixel size
+          const srcW = (fullImg && (fullImg.naturalWidth || fullImg.width)) || (w * scaleFactor);
+          const srcH = (fullImg && (fullImg.naturalHeight || fullImg.height)) || (h * scaleFactor);
+          const outW = Math.max(1, Math.round((hw / Math.max(1, w)) * srcW));
+          const outH = Math.max(1, Math.round((hh / Math.max(1, h)) * srcH));
+          const shortTitle = hTitle && hTitle.length > 34 ? (hTitle.slice(0, 33) + '…') : (hTitle || 'Region');
+          const labelTxt = `🎯 ${shortTitle}  •  ${outW} × ${outH} px  (คลิกเพื่อแคป / ลากเลือกเอง)`;
+          ctx.font = '700 12px "Segoe UI", sans-serif';
+          const tw = ctx.measureText(labelTxt).width;
+          const bw = Math.min(w - 16, tw + 20);
+          const bh = 26;
+          let bx = Math.max(8, Math.min(w - bw - 8, hx + 6));
+          let by = hy - bh - 8;
+          if (by < 54) by = Math.min(h - bh - 8, hy + 8);
+
+          ctx.fillStyle = 'rgba(15, 23, 42, 0.90)';
+          ctx.beginPath();
+          ctx.roundRect(bx, by, bw, bh, 7);
+          ctx.fill();
+          ctx.strokeStyle = '#FFB300';
+          ctx.lineWidth = 1.2;
+          ctx.stroke();
+
+          ctx.fillStyle = '#FEF08A';
+          ctx.textAlign = 'left';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(labelTxt, bx + 10, by + bh / 2);
+          ctx.restore();
+        }
+
         // Hover crosshairs
         ctx.save();
-        ctx.strokeStyle = 'rgba(255, 179, 0, 0.8)';
+        ctx.strokeStyle = 'rgba(255, 179, 0, 0.72)';
         ctx.lineWidth = 1;
         ctx.setLineDash([4, 4]);
         ctx.beginPath();
@@ -1038,15 +1155,22 @@
       const vh = liveVideo.videoHeight;
 
       const dispBounds = (activeLiveDisplay && activeLiveDisplay.bounds) || activeDisplayBounds || screenBounds;
-      const relX = (screenBounds.x + selRect.x) - dispBounds.x;
-      const relY = (screenBounds.y + selRect.y) - dispBounds.y;
+      const dipScaleX = screenBounds.width / Math.max(1, canvas.width);
+      const dipScaleY = screenBounds.height / Math.max(1, canvas.height);
+      const selDipX = screenBounds.x + selRect.x * dipScaleX;
+      const selDipY = screenBounds.y + selRect.y * dipScaleY;
+      const selDipW = selRect.w * dipScaleX;
+      const selDipH = selRect.h * dipScaleY;
+
+      const relX = selDipX - dispBounds.x;
+      const relY = selDipY - dispBounds.y;
       const dispW = Math.max(1, dispBounds.width);
       const dispH = Math.max(1, dispBounds.height);
 
       const sx = Math.max(0, Math.min(vw - 16, Math.round((relX / dispW) * vw)));
       const sy = Math.max(0, Math.min(vh - 16, Math.round((relY / dispH) * vh)));
-      const sw = Math.min(vw - sx, Math.max(16, Math.round((selRect.w / dispW) * vw)));
-      const sh = Math.min(vh - sy, Math.max(16, Math.round((selRect.h / dispH) * vh)));
+      const sw = Math.min(vw - sx, Math.max(16, Math.round((selDipW / dispW) * vw)));
+      const sh = Math.min(vh - sy, Math.max(16, Math.round((selDipH / dispH) * vh)));
 
       if (!cropBufferCanvas) {
         cropBufferCanvas = document.createElement('canvas');
@@ -1100,17 +1224,20 @@
     }
 
     function positionHudSmartly() {
-      // Position HUD away from selRect if possible (though setContentProtection already hides HUD from capture!)
+      // Position HUD inside the monitor containing selRect (so scrolling on Monitor 2 keeps HUD on Monitor 2!)
       liveHud.style.display = 'flex';
-      if (selRect.x > 310) {
-        liveHud.style.left = '18px';
+      const dispBounds = (activeLiveDisplay && activeLiveDisplay.bounds) || activeDisplayBounds || screenBounds;
+      const dRect = dipRectToCanvas(dispBounds);
+      const hudW = liveHud.offsetWidth || 280;
+      const spaceOnLeft = selRect.x - dRect.x;
+      if (spaceOnLeft > hudW + 24) {
+        liveHud.style.left = `${Math.round(dRect.x + 18)}px`;
         liveHud.style.right = 'auto';
-        liveHud.style.top = '20px';
       } else {
-        liveHud.style.right = '18px';
-        liveHud.style.left = 'auto';
-        liveHud.style.top = '20px';
+        liveHud.style.left = `${Math.max(dRect.x + 18, Math.round(dRect.x + dRect.w - hudW - 18))}px`;
+        liveHud.style.right = 'auto';
       }
+      liveHud.style.top = `${Math.round(dRect.y + 20)}px`;
     }
 
     /**
@@ -1121,11 +1248,13 @@
 
       if (useFullScreen) {
         const ab = activeDisplayBounds || screenBounds;
+        const rx = canvas.width / Math.max(1, screenBounds.width);
+        const ry = canvas.height / Math.max(1, screenBounds.height);
         selRect = {
-          x: Math.max(0, ab.x - screenBounds.x),
-          y: Math.max(0, ab.y - screenBounds.y),
-          w: ab.width || window.innerWidth,
-          h: ab.height || window.innerHeight
+          x: Math.max(0, Math.round((ab.x - screenBounds.x) * rx)),
+          y: Math.max(0, Math.round((ab.y - screenBounds.y) * ry)),
+          w: Math.round((ab.width || screenBounds.width) * rx),
+          h: Math.round((ab.height || screenBounds.height) * ry)
         };
       }
 
@@ -1149,28 +1278,37 @@
       hudStatusMsg.className = 'hud-status-text';
       hudStatusMsg.textContent = 'กำลังเชื่อมต่อสตรีมหน้าจอความละเอียดสูง...';
 
-      // Determine which monitor contains the selection center so scrolling works on Monitor 1, 2, or 3!
-      const centerDipX = screenBounds.x + selRect.x + selRect.w / 2;
-      const centerDipY = screenBounds.y + selRect.y + selRect.h / 2;
+      // Determine which monitor contains the selection center (DIP-accurate across mixed-DPI monitors!)
+      const dipScaleX = screenBounds.width / Math.max(1, canvas.width);
+      const dipScaleY = screenBounds.height / Math.max(1, canvas.height);
+      const centerDipX = screenBounds.x + (selRect.x + selRect.w / 2) * dipScaleX;
+      const centerDipY = screenBounds.y + (selRect.y + selRect.h / 2) * dipScaleY;
       activeLiveDisplay = displaysList.find((d) =>
         centerDipX >= d.bounds.x && centerDipX <= d.bounds.x + d.bounds.width &&
         centerDipY >= d.bounds.y && centerDipY <= d.bounds.y + d.bounds.height
       ) || displaysList.find((d) => d.isActive) || displaysList[0] || null;
 
+      positionHudSmartly();
+
       const liveScale = (activeLiveDisplay && activeLiveDisplay.scale) || scaleFactor || 1;
       const liveSourceId = (activeLiveDisplay && activeLiveDisplay.sourceId) || sourceId || 'screen:0:0';
       const liveBounds = (activeLiveDisplay && activeLiveDisplay.bounds) || activeDisplayBounds || screenBounds;
 
-      // Physical screen coordinates of the center of the selected region
-      const physCenterX = Math.round(centerDipX * liveScale);
-      const physCenterY = Math.round(centerDipY * liveScale);
+      // Let main process convert DIP -> exact Win32 physical screen coords via screen.dipToScreenPoint()!
+      let physCenterX = Math.round(centerDipX * liveScale);
+      let physCenterY = Math.round(centerDipY * liveScale);
 
       if (window.snagitAPI && window.snagitAPI.enterLiveScrollMode) {
-        await window.snagitAPI.enterLiveScrollMode({
-          centerX: physCenterX,
-          centerY: physCenterY,
+        const enterRes = await window.snagitAPI.enterLiveScrollMode({
+          centerX: centerDipX,
+          centerY: centerDipY,
+          isDip: true,
           mode
         });
+        if (enterRes && typeof enterRes.physX === 'number' && typeof enterRes.physY === 'number') {
+          physCenterX = enterRes.physX;
+          physCenterY = enterRes.physY;
+        }
       }
 
       // Open high-resolution live desktop video stream for the target display
@@ -1459,14 +1597,24 @@
       }
 
       if (uiState === 'dragging') {
-        selRect = {
-          x: Math.min(startX, currentX),
-          y: Math.min(startY, currentY),
-          w: Math.abs(currentX - startX),
-          h: Math.abs(currentY - startY)
-        };
-        render();
+        if (!dragHasMoved && Math.hypot(currentX - startX, currentY - startY) > 7) {
+          dragHasMoved = true;
+        }
+        if (dragHasMoved) {
+          selRect = {
+            x: Math.min(startX, currentX),
+            y: Math.min(startY, currentY),
+            w: Math.abs(currentX - startX),
+            h: Math.abs(currentY - startY)
+          };
+          render();
+        }
       } else if (uiState === 'idle') {
+        if (isEventOnOverlayControls(e)) {
+          hoveredAutoRegion = null;
+        } else {
+          hoveredAutoRegion = findAutoDetectedRegion(currentX, currentY, e.shiftKey);
+        }
         updateMagnifier(currentX, currentY);
         render();
       }
@@ -1476,8 +1624,12 @@
       if (e.button !== 0 || uiState === 'live') return;
       if (isEventOnOverlayControls(e)) return;
 
-      // Start fresh selection drag
+      // Refresh hovered auto-region right at click point so instant click works even before moving mouse!
+      hoveredAutoRegion = findAutoDetectedRegion(e.clientX, e.clientY, e.shiftKey);
+
+      // Start selection (will either instant-capture hoveredAutoRegion on click OR freeform drag if moved > 7px)
       uiState = 'dragging';
+      dragHasMoved = false;
       document.body.className = '';
       fsArrowsWrap.style.display = 'none';
       updateSelectionOverlayWidgets();
@@ -1494,6 +1646,32 @@
     window.addEventListener('mouseup', async (e) => {
       if (uiState !== 'dragging') return;
 
+      // Case 1: Single click (no drag) -> Instant Snagit Auto-Detect Capture of the highlighted window/panel!
+      if (!dragHasMoved && hoveredAutoRegion && hoveredAutoRegion.w > 20 && hoveredAutoRegion.h > 20) {
+        selRect = {
+          x: hoveredAutoRegion.x,
+          y: hoveredAutoRegion.y,
+          w: hoveredAutoRegion.w,
+          h: hoveredAutoRegion.h
+        };
+        if (initialMode === 'panoramic') {
+          startLiveCaptureMode('panoramic', false);
+          return;
+        }
+        if (initialMode === 'scroll-down') {
+          startLiveCaptureMode('vertical', false);
+          return;
+        }
+        if (initialMode === 'scroll-right') {
+          startLiveCaptureMode('horizontal', false);
+          return;
+        }
+        uiState = 'idle';
+        await finishStaticCrop();
+        return;
+      }
+
+      // Case 2: User clicked and dragged -> Custom Region Capture
       if (selRect.w > 10 && selRect.h > 10) {
         // If launched explicitly in Panoramic, Scroll-Down, or Scroll-Right mode, start immediately on the chosen region!
         if (initialMode === 'panoramic') {
@@ -1556,6 +1734,11 @@
 
     // Keyboard Shortcuts
     window.addEventListener('keydown', (e) => {
+      if (e.key === 'Shift' && uiState === 'idle') {
+        hoveredAutoRegion = findAutoDetectedRegion(currentX, currentY, true);
+        render();
+        return;
+      }
       if (e.key === 'Escape') {
         cancelSnip();
       } else if (e.key === 'Enter' || e.key === ' ') {
@@ -1566,6 +1749,13 @@
           e.preventDefault();
           finishLiveStitch();
         }
+      }
+    });
+
+    window.addEventListener('keyup', (e) => {
+      if (e.key === 'Shift' && uiState === 'idle') {
+        hoveredAutoRegion = findAutoDetectedRegion(currentX, currentY, false);
+        render();
       }
     });
 

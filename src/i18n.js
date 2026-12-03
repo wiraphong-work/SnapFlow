@@ -15,6 +15,8 @@
       'titlebar.quickBarTitle': 'แสดงแถบเมนูด่วนขอบจอ (Quick Bar) เพื่อเรียกใช้โหมดแคปภาพและต่อภาพได้ทันที',
       'titlebar.reportIssue': '🐛 แจ้ง Issue',
       'titlebar.reportIssueTitle': 'แจ้งบั๊กหรือเสนอฟีเจอร์ใหม่บน GitHub Issues',
+      'titlebar.mcp': '🤖 AI / MCP',
+      'titlebar.mcpTitle': 'เชื่อมต่อ SnapFlow กับ AI (Antigravity / Claude / Cursor) ใน 1 คลิก',
       'titlebar.langTitle': 'สลับภาษา ไทย / English',
 
       // Navbar
@@ -179,6 +181,14 @@
       'modal.updSave': 'บันทึก',
       'modal.updAutoApply': '⚡ อัปเดตให้อัตโนมัติทันทีที่เปิดโปรแกรมเมื่อพบเวอร์ชันใหม่ (ไม่ต้องกดยืนยัน)',
 
+      // Built-in AI / MCP Modal
+      'modal.mcpTitle': '🤖 เชื่อมต่อ AI ด้วย SnapFlow MCP (Built-in)',
+      'modal.mcpSub': 'ฝังมาในตัวแอปแล้ว ไม่ต้องลง Node.js หรือโหลดไฟล์เพิ่ม เชื่อมต่อได้ทันทีใน 1 คลิก!',
+      'modal.mcpClientsTitle': '⚡ ติดตั้งอัตโนมัติใน 1 คลิก (เลือกโปรแกรม AI ที่ใช้งาน):',
+      'modal.mcpFeaturesTitle': '✨ 6 ความสามารถที่สั่งให้ AI ทำร่วมกับ SnapFlow ได้ทันที:',
+      'modal.mcpManualTitle': '📋 Config JSON (สำหรับนำไปวางใน AI Client อื่นๆ):',
+      'modal.mcpCopyBtn': '📋 คัดลอก JSON',
+
       // What's New Post-Update Popup
       'whatsNew.title': 'อัปเดตเวอร์ชันใหม่เรียบร้อย! 🎉',
       'whatsNew.sub': 'นี่คือฟีเจอร์และการปรับปรุงใหม่ที่พร้อมให้คุณใช้งานในเวอร์ชันนี้',
@@ -216,6 +226,8 @@
       'titlebar.quickBarTitle': 'Show floating edge Quick Bar for instant screen capture & scrolling stitch',
       'titlebar.reportIssue': '🐛 Report Issue',
       'titlebar.reportIssueTitle': 'Report a bug or request a feature on GitHub Issues',
+      'titlebar.mcp': '🤖 AI / MCP',
+      'titlebar.mcpTitle': 'Connect SnapFlow to AI clients (Antigravity / Claude / Cursor) in 1 click',
       'titlebar.langTitle': 'Switch language (TH / EN)',
 
       // Navbar
@@ -379,6 +391,14 @@
       'modal.updRepo': '🔗 GitHub Repository:',
       'modal.updSave': 'Save',
       'modal.updAutoApply': '⚡ Automatically install updates on startup without asking',
+
+      // Built-in AI / MCP Modal
+      'modal.mcpTitle': '🤖 Built-in SnapFlow AI / MCP Setup',
+      'modal.mcpSub': 'Bundled inside SnapFlow — zero Node.js or extra downloads needed. Connect in 1 click!',
+      'modal.mcpClientsTitle': '⚡ 1-Click Auto-Setup (choose your AI client):',
+      'modal.mcpFeaturesTitle': '✨ 6 AI Workflows Ready Out-of-the-Box:',
+      'modal.mcpManualTitle': '📋 Config JSON (for any other MCP client):',
+      'modal.mcpCopyBtn': '📋 Copy JSON',
 
       // What's New Post-Update Popup
       'whatsNew.title': 'Updated to a New Version! 🎉',

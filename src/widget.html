@@ -35,13 +35,27 @@
     }
 
     body.edge-right #widget-root {
-      top: 16px;
+      top: 0;
+      right: 0;
+      align-items: flex-end;
+    }
+
+    body.edge-right.anchor-bottom #widget-root {
+      top: auto;
+      bottom: 0;
       right: 0;
       align-items: flex-end;
     }
 
     body.edge-left #widget-root {
-      top: 16px;
+      top: 0;
+      left: 0;
+      align-items: flex-start;
+    }
+
+    body.edge-left.anchor-bottom #widget-root {
+      top: auto;
+      bottom: 0;
       left: 0;
       align-items: flex-start;
     }
@@ -173,6 +187,12 @@
       transform-origin: center right;
     }
 
+    body.edge-right.anchor-bottom .oneclick-drawer {
+      top: auto;
+      bottom: 0;
+      transform-origin: bottom right;
+    }
+
     body.edge-left .oneclick-drawer {
       position: absolute;
       top: 0;
@@ -180,6 +200,12 @@
       margin-top: 0;
       transform: translateX(-10px) scale(0.96);
       transform-origin: center left;
+    }
+
+    body.edge-left.anchor-bottom .oneclick-drawer {
+      top: auto;
+      bottom: 0;
+      transform-origin: bottom left;
     }
 
     #widget-root.expanded .oneclick-drawer {
@@ -561,7 +587,10 @@
 
     function applyEdgeClass(cfg) {
       if (!cfg || !cfg.edge) return;
-      document.body.className = 'edge-' + cfg.edge;
+      const anchorCls = (cfg.edge !== 'top' && (cfg.anchorBottom || (typeof cfg.offsetRatio === 'number' && cfg.offsetRatio > 0.55)))
+        ? ' anchor-bottom'
+        : '';
+      document.body.className = 'edge-' + cfg.edge + anchorCls;
     }
 
     if (window.snagitAPI) {
@@ -649,47 +678,54 @@
       }
     });
 
-    function startDrag(e) {
+    let activeDragTarget = null;
+    let activePointerId = null;
+
+    function beginPointerDrag(targetEl, e, clickActionIfNotMoved = null) {
       if (e.button !== 0) return;
-      isDragging = true;
       e.preventDefault();
-    }
-
-    dragHandle.addEventListener('mousedown', startDrag);
-    tab.addEventListener('mousedown', (e) => {
-      if (e.button !== 0) return;
-      const startSX = e.screenX;
-      const startSY = e.screenY;
+      const startX = e.screenX;
+      const startY = e.screenY;
       let moved = false;
+      activeDragTarget = targetEl;
+      activePointerId = e.pointerId;
+      try { targetEl.setPointerCapture(e.pointerId); } catch (_) { }
+      if (!clickActionIfNotMoved) {
+        isDragging = true;
+      }
 
-      const onMove = (me) => {
-        if (Math.hypot(me.screenX - startSX, me.screenY - startSY) > 5) {
+      const onPointerMove = (pe) => {
+        if (activePointerId !== null && pe.pointerId !== activePointerId) return;
+        if (!moved && Math.hypot(pe.screenX - startX, pe.screenY - startY) > 5) {
           moved = true;
           isDragging = true;
-          if (window.snagitAPI && window.snagitAPI.moveWidget) {
-            window.snagitAPI.moveWidget({ screenX: me.screenX, screenY: me.screenY });
-          }
+        }
+        if (isDragging && window.snagitAPI && window.snagitAPI.moveWidget) {
+          window.snagitAPI.moveWidget({ screenX: pe.screenX, screenY: pe.screenY });
         }
       };
 
-      const onUp = () => {
-        window.removeEventListener('mousemove', onMove);
-        window.removeEventListener('mouseup', onUp);
-        if (!moved) {
-          triggerAction('capture-all');
+      const onPointerEnd = (pe) => {
+        if (activePointerId !== null && pe.pointerId !== activePointerId) return;
+        targetEl.removeEventListener('pointermove', onPointerMove);
+        targetEl.removeEventListener('pointerup', onPointerEnd);
+        targetEl.removeEventListener('pointercancel', onPointerEnd);
+        try { targetEl.releasePointerCapture(pe.pointerId); } catch (_) { }
+        activeDragTarget = null;
+        activePointerId = null;
+        if (!moved && clickActionIfNotMoved) {
+          triggerAction(clickActionIfNotMoved);
         }
         setTimeout(() => { isDragging = false; }, 50);
       };
 
-      window.addEventListener('mousemove', onMove);
-      window.addEventListener('mouseup', onUp);
-    });
+      targetEl.addEventListener('pointermove', onPointerMove);
+      targetEl.addEventListener('pointerup', onPointerEnd);
+      targetEl.addEventListener('pointercancel', onPointerEnd);
+    }
 
-    window.addEventListener('mouseup', () => {
-      if (isDragging) {
-        isDragging = false;
-      }
-    });
+    dragHandle.addEventListener('pointerdown', (e) => beginPointerDrag(dragHandle, e, null));
+    tab.addEventListener('pointerdown', (e) => beginPointerDrag(tab, e, 'capture-all'));
 
     function triggerAction(action) {
       root.classList.remove('expanded');

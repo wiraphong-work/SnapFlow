@@ -15,6 +15,8 @@ const {
 } = require('electron');
 const path = require('path');
 const fs = require('fs');
+const os = require('os');
+const http = require('http');
 const crypto = require('crypto');
 const { spawn } = require('child_process');
 
@@ -181,16 +183,111 @@ function ensureWinScrollHelper() {
     const psScript = `
 $code = @"
 using System;
+using System.Text;
+using System.Collections.Generic;
 using System.Threading;
 using System.Runtime.InteropServices;
 public class WinScroll {
+  public delegate bool EnumWinProc(IntPtr hWnd, IntPtr lParam);
   [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
   [DllImport("user32.dll")] public static extern bool SetCursorPos(int X, int Y);
   [DllImport("user32.dll")] public static extern void mouse_event(uint dwFlags, int dx, int dy, int dwData, UIntPtr dwExtraInfo);
   [DllImport("user32.dll")] public static extern void keybd_event(byte bVk, byte bScan, uint dwFlags, UIntPtr dwExtraInfo);
   [DllImport("user32.dll")] public static extern IntPtr WindowFromPoint(POINT Point);
   [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hWnd);
+  [DllImport("user32.dll")] public static extern bool EnumWindows(EnumWinProc lpEnumFunc, IntPtr lParam);
+  [DllImport("user32.dll")] public static extern bool EnumChildWindows(IntPtr hWndParent, EnumWinProc lpEnumFunc, IntPtr lParam);
+  [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr hWnd);
+  [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr hWnd);
+  [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId);
+  [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr hWnd, out RECT lpRect);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetWindowText(IntPtr hWnd, StringBuilder lpString, int nMaxCount);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetClassName(IntPtr hWnd, StringBuilder lpClassName, int nMaxCount);
+  [DllImport("dwmapi.dll")] public static extern int DwmGetWindowAttribute(IntPtr hwnd, int dwAttribute, out int pvAttribute, int cbAttribute);
+  [DllImport("dwmapi.dll")] public static extern int DwmGetWindowAttribute(IntPtr hwnd, int dwAttribute, out RECT pvAttribute, int cbAttribute);
   [StructLayout(LayoutKind.Sequential)] public struct POINT { public int X; public int Y; }
+  [StructLayout(LayoutKind.Sequential)] public struct RECT { public int Left; public int Top; public int Right; public int Bottom; }
+
+  private static string EscJson(string s) {
+    if (string.IsNullOrEmpty(s)) return "";
+    return s.Replace("\\\\", "\\\\\\\\").Replace("\\\"", "\\\\\\\"").Replace("\\r", " ").Replace("\\n", " ").Replace("\\t", " ");
+  }
+
+  public static string ListVisibleRegions(int excludePid) {
+    var sb = new StringBuilder("[");
+    bool firstWin = true;
+    int winCount = 0;
+    EnumWindows((hWnd, lParam) => {
+      if (winCount >= 28) return false;
+      if (!IsWindowVisible(hWnd) || IsIconic(hWnd)) return true;
+      uint pid = 0;
+      GetWindowThreadProcessId(hWnd, out pid);
+      if (pid == (uint)excludePid) return true;
+
+      int cloaked = 0;
+      try { DwmGetWindowAttribute(hWnd, 14, out cloaked, Marshal.SizeOf(typeof(int))); } catch {}
+      if (cloaked != 0) return true;
+
+      var clsSb = new StringBuilder(128);
+      GetClassName(hWnd, clsSb, 128);
+      string cls = clsSb.ToString();
+      if (cls == "Progman" || cls == "WorkerW" || cls == "Windows.UI.Core.CoreWindow" || cls == "Shell_SecondaryTrayWnd") return true;
+
+      RECT rc;
+      int dwmRes = -1;
+      try { dwmRes = DwmGetWindowAttribute(hWnd, 9, out rc, Marshal.SizeOf(typeof(RECT))); } catch { rc = new RECT(); }
+      if (dwmRes != 0) {
+        if (!GetWindowRect(hWnd, out rc)) return true;
+      }
+      int w = rc.Right - rc.Left;
+      int h = rc.Bottom - rc.Top;
+      if (w < 60 || h < 36) return true;
+
+      var titleSb = new StringBuilder(160);
+      GetWindowText(hWnd, titleSb, 160);
+      string title = titleSb.ToString().Trim();
+      if (cls == "Shell_TrayWnd") title = "Windows Taskbar";
+      if (string.IsNullOrEmpty(title) && cls != "Shell_TrayWnd") return true;
+
+      if (!firstWin) sb.Append(",");
+      firstWin = false;
+      winCount++;
+      sb.Append("{\\\"t\\\":\\\"").Append(EscJson(title)).Append("\\\",\\\"x\\\":").Append(rc.Left)
+        .Append(",\\\"y\\\":").Append(rc.Top).Append(",\\\"w\\\":").Append(w).Append(",\\\"h\\\":").Append(h)
+        .Append(",\\\"c\\\":[");
+
+      // Collect visible sub-panes/panels inside the top 12 windows
+      bool firstChild = true;
+      int childCount = 0;
+      if (winCount <= 12 && cls != "Shell_TrayWnd") {
+        EnumChildWindows(hWnd, (ch, lp) => {
+          if (childCount >= 35) return false;
+          if (!IsWindowVisible(ch)) return true;
+          RECT crc;
+          if (!GetWindowRect(ch, out crc)) return true;
+          int cl = Math.Max(rc.Left, crc.Left);
+          int ct = Math.Max(rc.Top, crc.Top);
+          int cr = Math.Min(rc.Right, crc.Right);
+          int cb = Math.Min(rc.Bottom, crc.Bottom);
+          int cw = cr - cl;
+          int chh = cb - ct;
+          if (cw < 80 || chh < 36) return true;
+          // Skip child rects identical to the parent window itself
+          if (Math.Abs(cw - w) < 12 && Math.Abs(chh - h) < 12) return true;
+          if (!firstChild) sb.Append(",");
+          firstChild = false;
+          childCount++;
+          sb.Append("{\\\"x\\\":").Append(cl).Append(",\\\"y\\\":").Append(ct)
+            .Append(",\\\"w\\\":").Append(cw).Append(",\\\"h\\\":").Append(chh).Append("}");
+          return true;
+        }, IntPtr.Zero);
+      }
+      sb.Append("]}");
+      return true;
+    }, IntPtr.Zero);
+    sb.Append("]");
+    return sb.ToString();
+  }
 
   public const uint MOUSEEVENTF_WHEEL = 0x0800;
   public const uint MOUSEEVENTF_HWHEEL = 0x01000;
@@ -300,6 +397,10 @@ while (($line = [Console]::In.ReadLine()) -ne $null) {
       [WinScroll]::TapKey([WinScroll]::VK_RIGHT, [int]$parts[1])
     } elseif ($cmd -eq 'KEY_DOWN') {
       [WinScroll]::TapKey([WinScroll]::VK_DOWN, [int]$parts[1])
+    } elseif ($cmd -eq 'WINDOWS') {
+      [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+      $json = [WinScroll]::ListVisibleRegions([int]$parts[1])
+      Write-Output ("DATA " + $json)
     } elseif ($cmd -eq 'QUIT') {
       [WinScroll]::StopContinuous()
       break
@@ -317,17 +418,23 @@ while (($line = [Console]::In.ReadLine()) -ne $null) {
       });
 
       let buf = '';
+      let pendingData = null;
       scrollHelperProc.stdout.on('data', (chunk) => {
-        buf += chunk.toString();
+        buf += chunk.toString('utf8');
         const lines = buf.split(/\r?\n/);
         buf = lines.pop();
         for (const l of lines) {
-          if (l.trim() === 'READY') {
+          const trimmed = l.trim();
+          if (trimmed === 'READY') {
             scrollHelperReady = true;
             resolve(true);
-          } else if (l.trim() === 'OK') {
+          } else if (trimmed.startsWith('DATA ')) {
+            pendingData = trimmed.slice(5);
+          } else if (trimmed === 'OK') {
+            const dataOut = pendingData;
+            pendingData = null;
             const cb = scrollHelperQueue.shift();
-            if (cb) cb(true);
+            if (cb) cb(dataOut !== null ? { ok: true, data: dataOut } : true);
           }
         }
       });
@@ -349,11 +456,11 @@ while (($line = [Console]::In.ReadLine()) -ne $null) {
   });
 }
 
-async function execWinScrollCommand(cmdLine) {
+async function execWinScrollCommand(cmdLine, timeoutMs = 600) {
   const ok = await ensureWinScrollHelper();
   if (!ok || !scrollHelperProc || !scrollHelperProc.stdin.writable) return false;
   return new Promise((resolve) => {
-    const timer = setTimeout(() => resolve(false), 600);
+    const timer = setTimeout(() => resolve(false), timeoutMs);
     scrollHelperQueue.push((res) => {
       clearTimeout(timer);
       resolve(res);
@@ -578,24 +685,33 @@ function computeWidgetWindowBounds(cfg) {
   const b = disp.bounds;
   const work = disp.workArea;
   const ratio = typeof cfg.offsetRatio === 'number' ? Math.max(0.0, Math.min(1.0, cfg.offsetRatio)) : 0.68;
+  const TAB_H = 144;
+  const TAB_W = 152;
 
-  if (cfg.edge === 'right') {
-    const x = b.x + b.width - WIDGET_WIN_W;
-    const maxOffset = Math.max(0, work.height - WIDGET_WIN_H);
-    const y = Math.round(work.y + maxOffset * ratio);
-    return { x, y, width: WIDGET_WIN_W, height: WIDGET_WIN_H };
+  if (cfg.edge === 'right' || cfg.edge === 'left') {
+    const x = cfg.edge === 'right' ? (b.x + b.width - WIDGET_WIN_W) : b.x;
+    const anchorBottom = ratio > 0.55;
+    // Allow the visible 144px tab to travel ALL the way from top edge (ratio=0) to bottom edge (ratio=1)!
+    const tabTop = work.y + Math.round(Math.max(0, work.height - TAB_H) * ratio);
+    let y;
+    if (anchorBottom) {
+      // Tab sits at bottom of the 540px window -> drawer opens upward cleanly!
+      y = Math.round(tabTop + TAB_H - WIDGET_WIN_H);
+      y = Math.max(work.y, Math.min(work.y + work.height - WIDGET_WIN_H, y));
+    } else {
+      // Tab sits at top of the 540px window -> drawer opens downward cleanly!
+      y = Math.max(work.y, Math.min(work.y + work.height - WIDGET_WIN_H, tabTop));
+    }
+    return { x, y, width: WIDGET_WIN_W, height: WIDGET_WIN_H, anchorBottom };
   }
-  if (cfg.edge === 'left') {
-    const x = b.x;
-    const maxOffset = Math.max(0, work.height - WIDGET_WIN_H);
-    const y = Math.round(work.y + maxOffset * ratio);
-    return { x, y, width: WIDGET_WIN_W, height: WIDGET_WIN_H };
-  }
-  // Default: 'top' — allow sliding all the way from far-left to far-right of the monitor!
-  const maxOffset = Math.max(0, b.width - WIDGET_WIN_W);
-  const x = Math.round(b.x + maxOffset * ratio);
+
+  // Default: 'top' — allow the visible 152px tab to travel ALL the way from far-left to far-right!
+  const halfOverflow = Math.round((WIDGET_WIN_W - TAB_W) / 2);
+  const minX = b.x - halfOverflow;
+  const maxX = b.x + b.width - WIDGET_WIN_W + halfOverflow;
+  const x = Math.round(minX + Math.max(0, maxX - minX) * ratio);
   const y = b.y;
-  return { x, y, width: WIDGET_WIN_W, height: WIDGET_WIN_H };
+  return { x, y, width: WIDGET_WIN_W, height: WIDGET_WIN_H, anchorBottom: false };
 }
 
 function createWidgetWindow() {
@@ -652,8 +768,11 @@ function createWidgetWindow() {
 
   widgetWindow.once('ready-to-show', () => {
     if (widgetWindow && !widgetWindow.isDestroyed() && readWidgetConfig().enabled && !snipperWindow) {
+      const c = readWidgetConfig();
+      const boundsWithAnchor = computeWidgetWindowBounds(c);
+      widgetWindow.setBounds({ x: boundsWithAnchor.x, y: boundsWithAnchor.y, width: boundsWithAnchor.width, height: boundsWithAnchor.height });
       widgetWindow.showInactive();
-      widgetWindow.webContents.send('widget-edge-changed', readWidgetConfig());
+      widgetWindow.webContents.send('widget-edge-changed', { ...c, anchorBottom: !!boundsWithAnchor.anchorBottom });
     }
   });
 
@@ -1050,6 +1169,65 @@ async function captureAllDisplaysSnapshot() {
   return { virtualBounds, activeDisplay, displays };
 }
 
+async function getAutoDetectWindowRegions(virtualBounds) {
+  try {
+    const res = await execWinScrollCommand(`WINDOWS ${process.pid}`, 900);
+    if (!res || typeof res !== 'object' || !res.data) return [];
+    const rawList = JSON.parse(res.data);
+    if (!Array.isArray(rawList)) return [];
+
+    const toDip = (rect) => {
+      try {
+        if (typeof screen.screenToDipRect === 'function') {
+          return screen.screenToDipRect(null, {
+            x: Math.round(rect.x),
+            y: Math.round(rect.y),
+            width: Math.max(1, Math.round(rect.w)),
+            height: Math.max(1, Math.round(rect.h))
+          });
+        }
+      } catch (_) { }
+      return { x: rect.x, y: rect.y, width: rect.w, height: rect.h };
+    };
+
+    const clampToVirtual = (r) => {
+      const left = Math.max(virtualBounds.x, r.x);
+      const top = Math.max(virtualBounds.y, r.y);
+      const right = Math.min(virtualBounds.x + virtualBounds.width, r.x + r.width);
+      const bottom = Math.min(virtualBounds.y + virtualBounds.height, r.y + r.height);
+      const width = right - left;
+      const height = bottom - top;
+      if (width < 40 || height < 24) return null;
+      return { x: left, y: top, width, height };
+    };
+
+    const out = [];
+    for (const item of rawList) {
+      const dipWin = clampToVirtual(toDip(item));
+      if (!dipWin) continue;
+      const children = [];
+      if (Array.isArray(item.c)) {
+        for (const ch of item.c) {
+          const dipCh = clampToVirtual(toDip(ch));
+          if (dipCh) children.push(dipCh);
+        }
+      }
+      out.push({
+        title: String(item.t || ''),
+        x: dipWin.x,
+        y: dipWin.y,
+        width: dipWin.width,
+        height: dipWin.height,
+        children
+      });
+    }
+    return out;
+  } catch (err) {
+    debugLog('getAutoDetectWindowRegions warning:', err);
+    return [];
+  }
+}
+
 async function startDesktopSnipFlow(initialMode = 'all-in-one') {
   try {
     wasMainVisibleBeforeSnip = !!(mainWindow && mainWindow.isVisible());
@@ -1061,11 +1239,19 @@ async function startDesktopSnipFlow(initialMode = 'all-in-one') {
     }
     await new Promise((r) => setTimeout(r, 220));
 
-    // Pre-warm WinScroll helper in background so clicking yellow scroll arrows is instant
-    ensureWinScrollHelper().catch(() => { });
-
-    // Capture ALL monitors simultaneously so users can drag freely across Monitor 1 <-> Monitor 2!
-    const { virtualBounds, activeDisplay, displays } = await captureAllDisplaysSnapshot();
+    // Capture ALL monitors AND enumerate visible window/panel regions in parallel!
+    const [{ virtualBounds, activeDisplay, displays }, autoRegions] = await Promise.all([
+      captureAllDisplaysSnapshot(),
+      (async () => {
+        await ensureWinScrollHelper().catch(() => false);
+        const allD = screen.getAllDisplays();
+        const minX = Math.min(...allD.map((d) => d.bounds.x));
+        const minY = Math.min(...allD.map((d) => d.bounds.y));
+        const maxX = Math.max(...allD.map((d) => d.bounds.x + d.bounds.width));
+        const maxY = Math.max(...allD.map((d) => d.bounds.y + d.bounds.height));
+        return await getAutoDetectWindowRegions({ x: minX, y: minY, width: maxX - minX, height: maxY - minY });
+      })()
+    ]);
 
     if (!displays || displays.length === 0) {
       console.warn('desktopCapturer returned no sources or empty thumbnail');
@@ -1085,6 +1271,7 @@ async function startDesktopSnipFlow(initialMode = 'all-in-one') {
       activeBounds: activeDisplay.bounds,
       scale: activeEntry.scale || 1,
       displays,
+      regions: autoRegions || [],
       initialMode: initialMode || 'all-in-one'
     };
 
@@ -1094,20 +1281,25 @@ async function startDesktopSnipFlow(initialMode = 'all-in-one') {
     }
 
     // Span the entire virtual desktop across all monitors seamlessly!
+    // NOTE: resizable MUST be true during creation on Windows, otherwise Win32 clamps width/height to 1 monitor!
     snipperWindow = new BrowserWindow({
       x: virtualBounds.x,
       y: virtualBounds.y,
       width: virtualBounds.width,
       height: virtualBounds.height,
       frame: false,
+      thickFrame: false,
       transparent: true,
       alwaysOnTop: true,
       fullscreen: false,
       skipTaskbar: true,
-      resizable: false,
+      resizable: true,
+      maximizable: false,
+      minimizable: false,
       movable: false,
       hasShadow: false,
       enableLargerThanScreen: true,
+      show: false,
       webPreferences: {
         preload: path.join(__dirname, 'preload.js'),
         contextIsolation: true,
@@ -1118,17 +1310,24 @@ async function startDesktopSnipFlow(initialMode = 'all-in-one') {
 
     hardenWebContents(snipperWindow.webContents);
 
-    try {
-      snipperWindow.setBounds(virtualBounds);
-      snipperWindow.setAlwaysOnTop(true, 'screen-saver');
-    } catch (_) { }
+    const enforceVirtualBounds = () => {
+      if (!snipperWindow || snipperWindow.isDestroyed()) return;
+      try {
+        snipperWindow.setBounds(virtualBounds);
+        snipperWindow.setAlwaysOnTop(true, 'screen-saver');
+      } catch (_) { }
+    };
+
+    enforceVirtualBounds();
 
     snipperWindow.loadFile(path.join(__dirname, 'src', 'snipper.html'));
     snipperWindow.once('ready-to-show', () => {
       if (snipperWindow && !snipperWindow.isDestroyed()) {
-        try { snipperWindow.setBounds(virtualBounds); } catch (_) { }
+        enforceVirtualBounds();
         snipperWindow.show();
         snipperWindow.focus();
+        // Re-apply bounds right after show() to defeat Windows mixed-DPI DWM clamping
+        setTimeout(enforceVirtualBounds, 40);
       }
     });
 
@@ -1234,12 +1433,31 @@ async function onAppReady() {
   try {
     ensureCapturesDir();
     ensureDefaultAutoStartOnce();
-    // Ensure current version has a local rollback snapshot in background
-    setTimeout(() => { backupCurrentAppVersion().catch(() => {}); }, 2500);
+    // Ensure current version has a local rollback snapshot in background & pre-warm Win32 helper
+    setTimeout(() => {
+      backupCurrentAppVersion().catch(() => {});
+      ensureWinScrollHelper().catch(() => {});
+    }, 1500);
     createTray();
     registerGlobalShortcuts();
     createWindow(isHiddenLaunch);
     createWidgetWindow();
+    startMcpBridgeServer();
+
+    // Auto-reposition Quick Bar safely whenever Monitor 2 is connected/disconnected/changed live!
+    const syncWidgetOnDisplayChange = () => {
+      try {
+        if (widgetWindow && !widgetWindow.isDestroyed() && readWidgetConfig().enabled) {
+          const c = readWidgetConfig();
+          const wb = computeWidgetWindowBounds(c);
+          widgetWindow.setBounds({ x: wb.x, y: wb.y, width: wb.width, height: wb.height });
+          widgetWindow.webContents.send('widget-edge-changed', { ...c, anchorBottom: !!wb.anchorBottom });
+        }
+      } catch (_) { }
+    };
+    screen.on('display-added', syncWidgetOnDisplayChange);
+    screen.on('display-removed', syncWidgetOnDisplayChange);
+    screen.on('display-metrics-changed', syncWidgetOnDisplayChange);
   } catch (err) {
     debugLog('Error during onAppReady initialization:', err.stack || err);
   }
@@ -1284,6 +1502,7 @@ ipcMain.handle('set-autostart', (event, enable) => {
 app.on('will-quit', () => {
   globalShortcut.unregisterAll();
   stopWinScrollHelper();
+  stopMcpBridgeServer();
 });
 
 app.on('before-quit', () => {
@@ -1346,7 +1565,7 @@ ipcMain.handle('get-snip-data', () => {
   return currentSnipData;
 });
 
-ipcMain.handle('enter-live-scroll-mode', async (event, { centerX, centerY, mode }) => {
+ipcMain.handle('enter-live-scroll-mode', async (event, { centerX, centerY, isDip = false, mode }) => {
   try {
     isLiveScrollActive = true;
     if (snipperWindow && !snipperWindow.isDestroyed()) {
@@ -1358,9 +1577,18 @@ ipcMain.handle('enter-live-scroll-mode', async (event, { centerX, centerY, mode 
       snipperWindow.blur();
     }
 
-    // Focus target window under selection center so mouse wheel / scroll targets it
+    // Focus target window under selection center using exact Windows physical coordinates (mixed-DPI safe!)
+    let physX = Math.round(centerX || 0);
+    let physY = Math.round(centerY || 0);
     if (typeof centerX === 'number' && typeof centerY === 'number') {
-      await execWinScrollCommand(`FOCUS ${Math.round(centerX)} ${Math.round(centerY)}`);
+      if (isDip && typeof screen.dipToScreenPoint === 'function') {
+        try {
+          const pt = screen.dipToScreenPoint({ x: Math.round(centerX), y: Math.round(centerY) });
+          physX = Math.round(pt.x);
+          physY = Math.round(pt.y);
+        } catch (_) { }
+      }
+      await execWinScrollCommand(`FOCUS ${physX} ${physY}`);
     }
 
     // Register temporary Escape & Enter global hotkeys while snipperWindow is click-through
@@ -1377,7 +1605,7 @@ ipcMain.handle('enter-live-scroll-mode', async (event, { centerX, centerY, mode 
       });
     } catch (_) { }
 
-    return { success: true };
+    return { success: true, physX, physY };
   } catch (err) {
     debugLog('enter-live-scroll-mode error:', err);
     return { success: false, error: err.message };
@@ -1514,39 +1742,54 @@ ipcMain.on('set-widget-interactive', (event, interactive) => {
   }
 });
 
-ipcMain.on('move-widget', (event, { screenX, screenY }) => {
+ipcMain.on('move-widget', (event, pos) => {
   if (!widgetWindow || widgetWindow.isDestroyed()) return;
-  // Support dragging Quick Bar smoothly across ALL monitors (Monitor 1, 2, 3...) and full edge-to-edge!
-  const targetDisplay = screen.getDisplayNearestPoint({ x: Math.round(screenX), y: Math.round(screenY) }) || screen.getPrimaryDisplay();
+  // ALWAYS use authoritative OS cursor point so dragging across Monitor 1 <-> Monitor 2 works 100% on mixed-DPI!
+  const cursor = screen.getCursorScreenPoint();
+  const cx = cursor ? cursor.x : Math.round((pos && pos.screenX) || 0);
+  const cy = cursor ? cursor.y : Math.round((pos && pos.screenY) || 0);
+
+  const targetDisplay = screen.getDisplayNearestPoint({ x: cx, y: cy }) || screen.getPrimaryDisplay();
+  const allDisplays = screen.getAllDisplays();
   const b = targetDisplay.bounds;
   const work = targetDisplay.workArea;
 
-  const distTop = Math.abs(screenY - b.y);
-  const distRight = Math.abs((b.x + b.width) - screenX);
-  const distLeft = Math.abs(screenX - b.x);
+  // Check whether left/right edge of this monitor is an OUTER edge vs shared bezel with another monitor
+  const hasDisplayOnRight = allDisplays.some((d) => d.id !== targetDisplay.id && Math.abs(d.bounds.x - (b.x + b.width)) <= 40);
+  const hasDisplayOnLeft = allDisplays.some((d) => d.id !== targetDisplay.id && Math.abs((d.bounds.x + d.bounds.width) - b.x) <= 40);
+
+  const distTop = Math.abs(cy - b.y);
+  const distRight = Math.abs((b.x + b.width) - cx);
+  const distLeft = Math.abs(cx - b.x);
+
+  // Use tighter snap threshold on shared monitor seams so dragging horizontally onto Monitor 2 glides smoothly!
+  const rightSnap = hasDisplayOnRight ? 36 : 95;
+  const leftSnap = hasDisplayOnLeft ? 36 : 95;
 
   const cfg = readWidgetConfig();
+  const prevAnchorBottom = !!(cfg.edge !== 'top' && (cfg.offsetRatio || 0) > 0.55);
   cfg.displayId = targetDisplay.id;
+
   let newEdge = 'top';
-  if (distRight < 85 && distRight < distTop) {
+  if (distRight < rightSnap && distRight < distTop) {
     newEdge = 'right';
-    cfg.offsetRatio = Math.max(0.0, Math.min(1.0, (screenY - work.y - 40) / Math.max(1, work.height - WIDGET_WIN_H)));
-  } else if (distLeft < 85 && distLeft < distTop) {
+    cfg.offsetRatio = Math.max(0.0, Math.min(1.0, (cy - work.y - 72) / Math.max(1, work.height - 144)));
+  } else if (distLeft < leftSnap && distLeft < distTop) {
     newEdge = 'left';
-    cfg.offsetRatio = Math.max(0.0, Math.min(1.0, (screenY - work.y - 40) / Math.max(1, work.height - WIDGET_WIN_H)));
+    cfg.offsetRatio = Math.max(0.0, Math.min(1.0, (cy - work.y - 72) / Math.max(1, work.height - 144)));
   } else {
     newEdge = 'top';
-    cfg.offsetRatio = Math.max(0.0, Math.min(1.0, (screenX - b.x - WIDGET_WIN_W / 2) / Math.max(1, b.width - WIDGET_WIN_W)));
+    cfg.offsetRatio = Math.max(0.0, Math.min(1.0, (cx - b.x - 76) / Math.max(1, b.width - 152)));
   }
 
-  const edgeChanged = cfg.edge !== newEdge;
+  const wb = computeWidgetWindowBounds({ ...cfg, edge: newEdge });
+  const layoutChanged = cfg.edge !== newEdge || prevAnchorBottom !== !!wb.anchorBottom;
   cfg.edge = newEdge;
   writeWidgetConfig(cfg);
 
-  const wb = computeWidgetWindowBounds(cfg);
-  widgetWindow.setBounds(wb);
-  if (edgeChanged) {
-    widgetWindow.webContents.send('widget-edge-changed', cfg);
+  widgetWindow.setBounds({ x: wb.x, y: wb.y, width: wb.width, height: wb.height });
+  if (layoutChanged) {
+    widgetWindow.webContents.send('widget-edge-changed', { ...cfg, anchorBottom: !!wb.anchorBottom });
   }
 });
 
@@ -1555,77 +1798,450 @@ ipcMain.on('move-widget', (event, { screenX, screenY }) => {
 // ==========================================================
 const pinnedWindows = new Map();
 
+function createFloatingPinWindow({ dataUrl, width, height }) {
+  if (!dataUrl || typeof dataUrl !== 'string' || !dataUrl.startsWith('data:image/')) {
+    return { success: false, error: 'Invalid image data' };
+  }
+  const imgW = Math.max(120, Math.round(width || 480));
+  const imgH = Math.max(80, Math.round(height || 320));
+
+  const cursorPt = screen.getCursorScreenPoint();
+  const disp = screen.getDisplayNearestPoint(cursorPt) || screen.getPrimaryDisplay();
+  const work = disp.workArea;
+
+  // Fit nicely within 62% of screen if screenshot is large
+  const maxInitW = Math.round(work.width * 0.62);
+  const maxInitH = Math.round(work.height * 0.62);
+  const initScale = Math.min(1.0, maxInitW / imgW, maxInitH / imgH);
+  const winW = Math.max(160, Math.round(imgW * initScale) + 16);
+  const winH = Math.max(110, Math.round(imgH * initScale) + 16);
+
+  const cascade = (pinnedWindows.size % 6) * 28;
+  const x = Math.round(work.x + Math.max(20, (work.width - winW) / 2) + cascade);
+  const y = Math.round(work.y + Math.max(20, (work.height - winH) / 2) + cascade);
+
+  const pinId = `pin_${Date.now()}_${Math.floor(Math.random() * 1000)}`;
+  const pinWin = new BrowserWindow({
+    x,
+    y,
+    width: winW,
+    height: winH,
+    frame: false,
+    transparent: true,
+    alwaysOnTop: true,
+    skipTaskbar: true,
+    resizable: false,
+    hasShadow: false,
+    show: false,
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true
+    }
+  });
+
+  hardenWebContents(pinWin.webContents);
+  try {
+    pinWin.setAlwaysOnTop(true, 'screen-saver');
+  } catch (_) { }
+
+  pinnedWindows.set(pinId, pinWin);
+  pinWin.on('closed', () => {
+    pinnedWindows.delete(pinId);
+  });
+
+  pinWin.loadFile(path.join(__dirname, 'src', 'pin-window.html'));
+  pinWin.webContents.once('did-finish-load', () => {
+    if (!pinWin.isDestroyed()) {
+      pinWin.webContents.send('pin-image-data', {
+        pinId,
+        dataUrl,
+        width: imgW,
+        height: imgH,
+        initialScale: initScale
+      });
+      pinWin.show();
+    }
+  });
+
+  return { success: true, pinId };
+}
+
 ipcMain.handle('pin-image', async (event, { dataUrl, width, height }) => {
   try {
-    if (!dataUrl || typeof dataUrl !== 'string' || !dataUrl.startsWith('data:image/')) {
-      return { success: false, error: 'Invalid image data' };
-    }
-    const imgW = Math.max(120, Math.round(width || 480));
-    const imgH = Math.max(80, Math.round(height || 320));
-
-    const cursorPt = screen.getCursorScreenPoint();
-    const disp = screen.getDisplayNearestPoint(cursorPt) || screen.getPrimaryDisplay();
-    const work = disp.workArea;
-
-    // Fit nicely within 62% of screen if screenshot is large
-    const maxInitW = Math.round(work.width * 0.62);
-    const maxInitH = Math.round(work.height * 0.62);
-    const initScale = Math.min(1.0, maxInitW / imgW, maxInitH / imgH);
-    const winW = Math.max(160, Math.round(imgW * initScale) + 16);
-    const winH = Math.max(110, Math.round(imgH * initScale) + 16);
-
-    const cascade = (pinnedWindows.size % 6) * 28;
-    const x = Math.round(work.x + Math.max(20, (work.width - winW) / 2) + cascade);
-    const y = Math.round(work.y + Math.max(20, (work.height - winH) / 2) + cascade);
-
-    const pinId = `pin_${Date.now()}_${Math.floor(Math.random() * 1000)}`;
-    const pinWin = new BrowserWindow({
-      x,
-      y,
-      width: winW,
-      height: winH,
-      frame: false,
-      transparent: true,
-      alwaysOnTop: true,
-      skipTaskbar: true,
-      resizable: false,
-      hasShadow: false,
-      show: false,
-      webPreferences: {
-        preload: path.join(__dirname, 'preload.js'),
-        contextIsolation: true,
-        nodeIntegration: false,
-        sandbox: true
-      }
-    });
-
-    hardenWebContents(pinWin.webContents);
-    try {
-      pinWin.setAlwaysOnTop(true, 'screen-saver');
-    } catch (_) { }
-
-    pinnedWindows.set(pinId, pinWin);
-    pinWin.on('closed', () => {
-      pinnedWindows.delete(pinId);
-    });
-
-    pinWin.loadFile(path.join(__dirname, 'src', 'pin-window.html'));
-    pinWin.webContents.once('did-finish-load', () => {
-      if (!pinWin.isDestroyed()) {
-        pinWin.webContents.send('pin-image-data', {
-          pinId,
-          dataUrl,
-          width: imgW,
-          height: imgH,
-          initialScale: initScale
-        });
-        pinWin.show();
-      }
-    });
-
-    return { success: true, pinId };
+    return createFloatingPinWindow({ dataUrl, width, height });
   } catch (err) {
     debugLog('pin-image error:', err);
+    return { success: false, error: err.message };
+  }
+});
+
+// ==========================================================
+// LOCALHOST-ONLY AUTHENTICATED MCP CONTROL BRIDGE (127.0.0.1)
+// ==========================================================
+let mcpBridgeServer = null;
+let mcpBridgeToken = '';
+const mcpBridgeFile = path.join(app.getPath('userData'), 'mcp_bridge.json');
+
+function stopMcpBridgeServer() {
+  try {
+    if (mcpBridgeServer) {
+      mcpBridgeServer.close();
+      mcpBridgeServer = null;
+    }
+    if (fs.existsSync(mcpBridgeFile)) {
+      fs.unlinkSync(mcpBridgeFile);
+    }
+  } catch (_) { }
+}
+
+function startMcpBridgeServer() {
+  if (mcpBridgeServer) return;
+  try {
+    mcpBridgeToken = crypto.randomBytes(32).toString('hex');
+
+    const sendJson = (res, status, data) => {
+      const body = JSON.stringify(data);
+      res.writeHead(status, {
+        'Content-Type': 'application/json; charset=utf-8',
+        'Cache-Control': 'no-store'
+      });
+      res.end(body);
+    };
+
+    const readJsonBody = (req) => new Promise((resolve, reject) => {
+      const chunks = [];
+      let total = 0;
+      const MAX_BYTES = 30 * 1024 * 1024;
+      req.on('data', (chunk) => {
+        total += chunk.length;
+        if (total > MAX_BYTES) {
+          reject(new Error('Payload too large'));
+          req.destroy();
+          return;
+        }
+        chunks.push(chunk);
+      });
+      req.on('end', () => {
+        const raw = Buffer.concat(chunks).toString('utf8').trim();
+        if (!raw) return resolve({});
+        try { resolve(JSON.parse(raw)); }
+        catch (e) { reject(new Error('Invalid JSON body')); }
+      });
+      req.on('error', reject);
+    });
+
+    mcpBridgeServer = http.createServer(async (req, res) => {
+      try {
+        const remoteAddr = req.socket && req.socket.remoteAddress;
+        if (remoteAddr !== '127.0.0.1' && remoteAddr !== '::1' && remoteAddr !== '::ffff:127.0.0.1') {
+          return sendJson(res, 403, { ok: false, error: 'Loopback only' });
+        }
+        const auth = String(req.headers['authorization'] || '');
+        if (auth !== `Bearer ${mcpBridgeToken}`) {
+          return sendJson(res, 401, { ok: false, error: 'Unauthorized' });
+        }
+
+        const urlPath = (req.url || '/').split('?')[0];
+
+        if (req.method === 'GET' && urlPath === '/status') {
+          const meta = readCapturesMetadata();
+          return sendJson(res, 200, {
+            ok: true,
+            version: (readLocalVersionInfo().version || app.getVersion() || '1.0.0'),
+            pid: process.pid,
+            captureCount: meta.length,
+            pinnedWindowsCount: pinnedWindows.size
+          });
+        }
+
+        if (req.method === 'POST' && urlPath === '/capture') {
+          const body = await readJsonBody(req);
+          const mode = String(body.mode || 'fullscreen');
+          if (mode === 'fullscreen') {
+            const hideSnapFlow = body.hideSnapFlow !== false;
+            const openEditor = !!body.openEditor;
+            const wasMainVisible = !!(mainWindow && !mainWindow.isDestroyed() && mainWindow.isVisible());
+            if (hideSnapFlow) {
+              if (widgetWindow && !widgetWindow.isDestroyed() && widgetWindow.isVisible()) widgetWindow.hide();
+              if (wasMainVisible) mainWindow.hide();
+              await new Promise((r) => setTimeout(r, 200));
+            }
+            const { source } = await captureDisplayUnderCursor();
+            restoreOverlayStateAfterSnip();
+            if (!source || source.thumbnail.isEmpty()) {
+              if (wasMainVisible && mainWindow && !mainWindow.isDestroyed()) mainWindow.show();
+              return sendJson(res, 500, { ok: false, error: 'Failed to capture screen thumbnail' });
+            }
+            const imgSize = source.thumbnail.getSize();
+            const dataUrl = source.thumbnail.toDataURL();
+            if (body.copyToClipboard) {
+              await writeImageToClipboard(dataUrl);
+            }
+            ensureCapturesDir();
+            const now = new Date();
+            const ts = now.getTime();
+            const id = ts.toString();
+            const filename = `capture_${id}.png`;
+            const filePath = path.join(capturesDir, filename);
+            const base64Data = dataUrl.replace(/^data:image\/\w+;base64,/, '');
+            await fs.promises.writeFile(filePath, Buffer.from(base64Data, 'base64'));
+            const record = {
+              id,
+              filename,
+              time: now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+              date: now.toLocaleDateString(),
+              timestamp: ts,
+              isoDate: toLocalIsoDate(ts),
+              pinned: false,
+              pinnedAt: null
+            };
+            const metadata = readCapturesMetadata();
+            metadata.unshift(record);
+            sortCapturesMetadata(metadata);
+            writeCapturesMetadata(metadata);
+
+            if (openEditor) {
+              if (!mainWindow) createWindow(false);
+              else {
+                if (mainWindow.isMinimized()) mainWindow.restore();
+                if (!mainWindow.isMaximized()) mainWindow.maximize();
+                mainWindow.show();
+                mainWindow.focus();
+              }
+            } else if (wasMainVisible && mainWindow && !mainWindow.isDestroyed()) {
+              mainWindow.showInactive();
+            }
+
+            if (mainWindow && !mainWindow.isDestroyed()) {
+              mainWindow.webContents.send('mcp-history-updated', { selectCaptureId: openEditor ? id : null, toast: '🤖 MCP แคปภาพหน้าจอใหม่ลง History แล้ว' });
+            }
+
+            return sendJson(res, 200, {
+              ok: true,
+              mode: 'fullscreen',
+              capture: { ...record, filePath, width: imgSize.width, height: imgSize.height }
+            });
+          } else {
+            const validModes = ['all-in-one', 'region', 'panoramic', 'scroll-down', 'scroll-right'];
+            const resolvedMode = mode === 'region' ? 'all-in-one' : (validModes.includes(mode) ? mode : 'all-in-one');
+            setTimeout(() => { startDesktopSnipFlow(resolvedMode); }, 60);
+            return sendJson(res, 200, { ok: true, mode: resolvedMode, interactive: true });
+          }
+        }
+
+        if (req.method === 'POST' && urlPath === '/float-image') {
+          const body = await readJsonBody(req);
+          let dataUrl = body.dataUrl || '';
+          let width = body.width || 0;
+          let height = body.height || 0;
+          if (!dataUrl && body.captureId) {
+            const meta = readCapturesMetadata();
+            const found = meta.find((i) => String(i.id) === String(body.captureId));
+            if (!found) return sendJson(res, 404, { ok: false, error: 'Capture not found' });
+            const filePath = path.join(capturesDir, found.filename);
+            if (!fs.existsSync(filePath)) return sendJson(res, 404, { ok: false, error: 'Capture file missing' });
+            const buf = await fs.promises.readFile(filePath);
+            const ni = nativeImage.createFromBuffer(buf);
+            const sz = ni.getSize();
+            width = width || sz.width;
+            height = height || sz.height;
+            dataUrl = `data:image/png;base64,${buf.toString('base64')}`;
+          }
+          if (!dataUrl) return sendJson(res, 400, { ok: false, error: 'Missing dataUrl or captureId' });
+          if (!width || !height) {
+            try {
+              const ni = nativeImage.createFromDataURL(dataUrl);
+              const sz = ni.getSize();
+              width = width || sz.width || 520;
+              height = height || sz.height || 360;
+            } catch (_) {
+              width = width || 520;
+              height = height || 360;
+            }
+          }
+          const result = createFloatingPinWindow({ dataUrl, width, height });
+          return sendJson(res, result.success ? 200 : 400, { ok: !!result.success, ...result });
+        }
+
+        if (req.method === 'POST' && urlPath === '/open-capture') {
+          const body = await readJsonBody(req);
+          const captureId = body.captureId ? String(body.captureId) : null;
+          if (!mainWindow) {
+            createWindow(false);
+          } else {
+            if (mainWindow.isMinimized()) mainWindow.restore();
+            if (!mainWindow.isMaximized()) mainWindow.maximize();
+            mainWindow.show();
+            mainWindow.focus();
+          }
+          setTimeout(() => {
+            if (mainWindow && !mainWindow.isDestroyed()) {
+              mainWindow.webContents.send('mcp-history-updated', { selectCaptureId: captureId, toast: captureId ? '📂 เปิดภาพจาก MCP แล้ว' : null });
+            }
+          }, 150);
+          return sendJson(res, 200, { ok: true, captureId });
+        }
+
+        if (req.method === 'POST' && urlPath === '/refresh-history') {
+          const body = await readJsonBody(req);
+          if (body.focusWindow) {
+            if (!mainWindow) createWindow(false);
+            else {
+              if (mainWindow.isMinimized()) mainWindow.restore();
+              mainWindow.show();
+              mainWindow.focus();
+            }
+          }
+          if (mainWindow && !mainWindow.isDestroyed()) {
+            mainWindow.webContents.send('mcp-history-updated', {
+              selectCaptureId: body.selectCaptureId || null,
+              toast: body.toast || null
+            });
+          }
+          return sendJson(res, 200, { ok: true });
+        }
+
+        return sendJson(res, 404, { ok: false, error: 'Unknown bridge endpoint' });
+      } catch (err) {
+        debugLog('MCP bridge request error:', err);
+        return sendJson(res, 500, { ok: false, error: err.message });
+      }
+    });
+
+    mcpBridgeServer.listen(0, '127.0.0.1', () => {
+      const addr = mcpBridgeServer.address();
+      if (addr && typeof addr === 'object') {
+        const info = {
+          port: addr.port,
+          token: mcpBridgeToken,
+          pid: process.pid,
+          version: (readLocalVersionInfo().version || app.getVersion() || '1.0.0'),
+          startedAt: new Date().toISOString()
+        };
+        fs.writeFileSync(mcpBridgeFile, JSON.stringify(info, null, 2), { encoding: 'utf8', mode: 0o600 });
+        debugLog('MCP Control Bridge listening on 127.0.0.1:' + addr.port);
+      }
+    });
+  } catch (err) {
+    debugLog('Failed to start MCP Control Bridge:', err);
+  }
+}
+
+// ==========================================================
+// BUILT-IN 1-CLICK MCP CLIENT SETUP (Antigravity / Claude / Cursor)
+// ==========================================================
+function buildBundledMcpServerConfig() {
+  const serverPath = path.join(__dirname, 'mcp', 'server.mjs').replace(/\\/g, '/');
+  const exePath = (process.execPath || '').replace(/\\/g, '/');
+  return {
+    command: exePath,
+    args: [serverPath],
+    env: {
+      ELECTRON_RUN_AS_NODE: '1',
+      NODE_NO_WARNINGS: '1'
+    }
+  };
+}
+
+function getAllowedMcpClientTargets() {
+  const home = os.homedir();
+  const appData = process.env.APPDATA || path.join(home, 'AppData', 'Roaming');
+  return {
+    antigravity: {
+      id: 'antigravity',
+      name: 'Antigravity',
+      configPath: path.join(home, '.gemini', 'config', 'mcp_config.json')
+    },
+    claude: {
+      id: 'claude',
+      name: 'Claude Desktop',
+      configPath: path.join(appData, 'Claude', 'claude_desktop_config.json')
+    },
+    cursor: {
+      id: 'cursor',
+      name: 'Cursor',
+      configPath: path.join(home, '.cursor', 'mcp.json')
+    }
+  };
+}
+
+ipcMain.handle('get-mcp-setup-info', () => {
+  const serverCfg = buildBundledMcpServerConfig();
+  const targets = getAllowedMcpClientTargets();
+  const clients = Object.values(targets).map((t) => {
+    let installed = false;
+    let configExists = false;
+    try {
+      if (fs.existsSync(t.configPath)) {
+        configExists = true;
+        const parsed = JSON.parse(fs.readFileSync(t.configPath, 'utf8').replace(/^\uFEFF/, ''));
+        if (parsed && parsed.mcpServers && parsed.mcpServers.snapflow) {
+          installed = true;
+        }
+      }
+    } catch (_) { }
+    return {
+      id: t.id,
+      name: t.name,
+      configPath: t.configPath,
+      configExists,
+      installed
+    };
+  });
+
+  const addr = mcpBridgeServer ? mcpBridgeServer.address() : null;
+  return {
+    bridgeActive: !!(addr && typeof addr === 'object' && addr.port),
+    bridgePort: addr && typeof addr === 'object' ? addr.port : null,
+    serverExists: fs.existsSync(path.join(__dirname, 'mcp', 'server.mjs')),
+    exePath: serverCfg.command,
+    serverPath: serverCfg.args[0],
+    configSnippet: JSON.stringify({ mcpServers: { snapflow: serverCfg } }, null, 2),
+    clients
+  };
+});
+
+ipcMain.handle('install-mcp-client', (event, clientId) => {
+  try {
+    const targets = getAllowedMcpClientTargets();
+    const target = targets[String(clientId || '').toLowerCase()];
+    if (!target) {
+      return { success: false, error: 'Unsupported MCP client target' };
+    }
+    const dir = path.dirname(target.configPath);
+    if (!fs.existsSync(dir)) {
+      fs.mkdirSync(dir, { recursive: true });
+    }
+    let data = {};
+    if (fs.existsSync(target.configPath)) {
+      try {
+        const raw = fs.readFileSync(target.configPath, 'utf8').replace(/^\uFEFF/, '').trim();
+        if (raw) data = JSON.parse(raw);
+      } catch (parseErr) {
+        return { success: false, error: `ไม่สามารถอ่านไฟล์ตั้งค่าเดิมได้ (${path.basename(target.configPath)}): ${parseErr.message}` };
+      }
+    }
+    if (!data || typeof data !== 'object' || Array.isArray(data)) data = {};
+    if (!data.mcpServers || typeof data.mcpServers !== 'object' || Array.isArray(data.mcpServers)) {
+      data.mcpServers = {};
+    }
+    data.mcpServers.snapflow = buildBundledMcpServerConfig();
+    fs.writeFileSync(target.configPath, JSON.stringify(data, null, 2), 'utf8');
+    debugLog('Installed SnapFlow MCP into', target.name, '->', target.configPath);
+    return { success: true, clientId: target.id, name: target.name, configPath: target.configPath };
+  } catch (err) {
+    debugLog('install-mcp-client error:', err);
+    return { success: false, error: err.message };
+  }
+});
+
+ipcMain.handle('copy-text-to-clipboard', (event, text) => {
+  try {
+    clipboard.writeText(String(text || ''));
+    return { success: true };
+  } catch (err) {
     return { success: false, error: err.message };
   }
 });
@@ -2196,7 +2812,7 @@ async function backupCurrentAppVersion(force = false) {
         await fs.promises.copyFile(src, path.join(destDir, f));
       }
     }
-    for (const dirName of ['src', 'assets']) {
+    for (const dirName of ['src', 'assets', 'mcp']) {
       const srcDir = path.join(__dirname, dirName);
       if (fs.existsSync(srcDir)) {
         await fs.promises.cp(srcDir, path.join(destDir, dirName), { recursive: true, force: true });
@@ -2435,7 +3051,7 @@ function isAllowedUpdateUrl(urlStr, settings) {
 }
 
 async function copyAllowlistedUpdateFiles(extractDir, targetDir) {
-  const ALLOWED_ENTRIES = ['main.js', 'preload.js', 'package.json', 'version.json', 'src', 'assets'];
+  const ALLOWED_ENTRIES = ['main.js', 'preload.js', 'package.json', 'version.json', 'src', 'assets', 'mcp'];
   const baseResolved = path.resolve(extractDir);
   for (const name of ALLOWED_ENTRIES) {
     const srcPath = path.resolve(extractDir, name);

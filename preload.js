@@ -80,12 +80,20 @@ contextBridge.exposeInMainWorld('snagitAPI', {
   togglePinCaptureInHistory: (id) => ipcRenderer.invoke('toggle-pin-capture-history', id),
   deleteCaptureFromHistory: (id) => ipcRenderer.invoke('delete-capture-from-history', id),
   clearCapturesHistory: () => ipcRenderer.invoke('clear-captures-history'),
+  onMcpHistoryUpdated: (callback) => {
+    ipcRenderer.on('mcp-history-updated', (event, payload) => callback(payload));
+  },
 
   // Screen Capture sources
   getSources: (types) => ipcRenderer.invoke('get-sources', types),
 
   // Clipboard
   copyImageToClipboard: (dataUrl) => ipcRenderer.invoke('copy-image-to-clipboard', dataUrl),
+  copyTextToClipboard: (text) => ipcRenderer.invoke('copy-text-to-clipboard', text),
+
+  // Built-in AI / MCP Setup
+  getMcpSetupInfo: () => ipcRenderer.invoke('get-mcp-setup-info'),
+  installMcpClient: (clientId) => ipcRenderer.invoke('install-mcp-client', clientId),
 
   // File save
   saveFileDialog: (options) => ipcRenderer.invoke('save-file-dialog', options),
