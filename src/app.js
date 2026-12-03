@@ -1384,16 +1384,71 @@ class SnagitApp {
     this.editor.loadImage(sourceToLoad, annotationsToRestore, stepToRestore, metaToRestore);
   }
 
+  sortShelfItems() {
+    this.shelfItems.sort((a, b) => {
+      const ap = a && a.pinned ? 1 : 0;
+      const bp = b && b.pinned ? 1 : 0;
+      if (ap !== bp) return bp - ap;
+      if (ap === 1) {
+        const aPinTs = typeof a.pinnedAt === 'number' ? a.pinnedAt : (typeof a.timestamp === 'number' ? a.timestamp : (parseInt(a.id, 10) || 0));
+        const bPinTs = typeof b.pinnedAt === 'number' ? b.pinnedAt : (typeof b.timestamp === 'number' ? b.timestamp : (parseInt(b.id, 10) || 0));
+        return bPinTs - aPinTs;
+      }
+      const aTs = typeof a.timestamp === 'number' ? a.timestamp : (parseInt(a.id, 10) || 0);
+      const bTs = typeof b.timestamp === 'number' ? b.timestamp : (parseInt(b.id, 10) || 0);
+      return bTs - aTs;
+    });
+  }
+
+  async togglePinCaptureItem(id) {
+    const item = this.shelfItems.find(i => i.id === id);
+    if (!item) return;
+
+    let newPinned = !item.pinned;
+    let newPinnedAt = newPinned ? Date.now() : null;
+
+    if (window.snagitAPI && window.snagitAPI.togglePinCaptureInHistory) {
+      try {
+        const res = await window.snagitAPI.togglePinCaptureInHistory(id);
+        if (res && res.success) {
+          newPinned = !!res.pinned;
+          newPinnedAt = res.pinnedAt || null;
+        }
+      } catch (err) {
+        console.warn('Error toggling pin capture:', err);
+      }
+    }
+
+    item.pinned = newPinned;
+    item.pinnedAt = newPinnedAt;
+    this.sortShelfItems();
+    this.renderShelf();
+    if (this.combiner) this.combiner.renderHistoryPicker();
+
+    if (newPinned) {
+      const list = document.getElementById('tray-list');
+      if (list) list.scrollTo({ left: 0, behavior: 'smooth' });
+    }
+
+    const t = window.SnapFlowI18n ? window.SnapFlowI18n.t : null;
+    this.showToast(newPinned
+      ? (t ? t('dyn.pinnedToast') : '📌 ปักหมุดภาพให้อยู่อันแรกของ History แล้ว!')
+      : (t ? t('dyn.unpinnedToast') : 'ยกเลิกปักหมุดภาพแล้ว'));
+  }
+
   async loadCapturesHistory() {
     if (window.snagitAPI && window.snagitAPI.getCapturesHistory) {
       try {
         const items = await window.snagitAPI.getCapturesHistory();
         this.shelfItems = (items || []).map(i => ({
           ...i,
+          pinned: !!i.pinned,
+          pinnedAt: i.pinned ? (typeof i.pinnedAt === 'number' ? i.pinnedAt : (i.timestamp || parseInt(i.id, 10) || 0)) : null,
           baseDataUrl: i.baseDataUrl || i.dataUrl,
           annotations: i.annotations || [],
           stepNumber: i.stepNumber || 1
         }));
+        this.sortShelfItems();
         this.renderShelf();
         if (this.shelfItems.length > 0) {
           this.loadShelfItemIntoEditor(this.shelfItems[0]);
@@ -1421,15 +1476,19 @@ class SnagitApp {
       record = {
         id: Date.now().toString(),
         dataUrl: dataUrl,
+        timestamp: Date.now(),
         time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
       };
     }
 
+    record.pinned = !!record.pinned;
+    record.pinnedAt = record.pinnedAt || null;
     record.baseDataUrl = dataUrl;
     record.annotations = [];
     record.stepNumber = 1;
 
     this.shelfItems.unshift(record);
+    this.sortShelfItems();
     this.loadShelfItemIntoEditor(record);
     this.renderShelf();
     this.applyDefaultTool();
@@ -1481,21 +1540,28 @@ class SnagitApp {
     }
 
     const visibleItems = this.shelfItems.slice(0, MAX_SHELF_ITEMS);
+    const pinTitle = t ? t('dyn.pinToFirst') : 'ปักหมุดให้อยู่อันแรก';
+    const unpinTitle = t ? t('dyn.unpinItem') : 'ยกเลิกปักหมุด';
     visibleItems.forEach((item, idx) => {
       const isSelected = this.selectedShelfIds.has(item.id);
       const isActive = this.activeShelfId ? (item.id === this.activeShelfId) : (idx === 0);
+      const isPinned = !!item.pinned;
       const div = document.createElement('div');
-      div.className = `shelf-item ${isActive ? 'active' : ''} ${isSelected ? 'selected-batch' : ''}`;
+      div.className = `shelf-item ${isActive ? 'active' : ''} ${isSelected ? 'selected-batch' : ''} ${isPinned ? 'is-pinned' : ''}`;
       div.dataset.id = item.id;
       div.draggable = true;
-      div.title = `ภาพเมื่อ ${item.time || ''} - คลิกเพื่อเปิด / กด Ctrl+คลิก หรือติ๊กถูกเพื่อเลือกหลายรูป`;
+      div.title = `${isPinned ? '📌 ปักหมุด • ' : ''}ภาพเมื่อ ${item.time || ''} - คลิกเพื่อเปิด / กด Ctrl+คลิก หรือติ๊กถูกเพื่อเลือกหลายรูป`;
       div.innerHTML = `
         <div class="shelf-item-select-checkbox" title="เลือก/ยกเลิกรูปนี้ (หรือกด Ctrl+A เพื่อเลือกทั้งหมด)">
           <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg>
         </div>
+        ${isPinned ? `<button type="button" class="shelf-item-pin-badge" title="${unpinTitle}">📌</button>` : ''}
         <img src="${item.dataUrl}" alt="Capture">
         <span class="shelf-item-badge">${item.time || ''}</span>
         <div class="shelf-item-actions">
+          <button class="shelf-item-btn btn-item-pin ${isPinned ? 'pinned' : ''}" title="${isPinned ? unpinTitle : pinTitle}">
+            <span style="font-size:12px; line-height:1;">📌</span>
+          </button>
           <button class="shelf-item-btn btn-item-combine" title="นำภาพนี้ไปรวมกับภาพอื่น (Combine)">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="8" rx="2"/><rect x="3" y="13" width="18" height="8" rx="2"/></svg>
           </button>
@@ -1573,7 +1639,7 @@ class SnagitApp {
 
       // Item click: handles Ctrl+Click (multi-select), Shift+Click (range select), or normal click to load
       div.onclick = (e) => {
-        if (e.target.closest('.shelf-item-actions') || e.target.closest('.shelf-item-select-checkbox')) return;
+        if (e.target.closest('.shelf-item-actions') || e.target.closest('.shelf-item-select-checkbox') || e.target.closest('.shelf-item-pin-badge')) return;
 
         if (e.ctrlKey || e.metaKey) {
           e.preventDefault();
@@ -1601,6 +1667,22 @@ class SnagitApp {
 
         this.loadShelfItemIntoEditor(item);
       };
+
+      // Pin/Unpin button & badge on individual shelf item (keeps pinned item first in History!)
+      const pinBtn = div.querySelector('.btn-item-pin');
+      if (pinBtn) {
+        pinBtn.onclick = async (e) => {
+          e.stopPropagation();
+          await this.togglePinCaptureItem(item.id);
+        };
+      }
+      const pinBadge = div.querySelector('.shelf-item-pin-badge');
+      if (pinBadge) {
+        pinBadge.onclick = async (e) => {
+          e.stopPropagation();
+          await this.togglePinCaptureItem(item.id);
+        };
+      }
 
       // Combine button on individual item
       const combBtn = div.querySelector('.btn-item-combine');
@@ -1752,6 +1834,7 @@ class SnagitApp {
     const range = this.libFilterRange || 'all';
 
     const filtered = this.shelfItems.filter(item => {
+      if (range === 'pinned') return !!item.pinned;
       const iso = this.getItemIsoDate(item);
       if (range === 'today') return iso === todayIso;
       if (range === 'yesterday') return iso === yesterdayIso;
@@ -1785,13 +1868,18 @@ class SnagitApp {
     const lblOpen = t ? t('dyn.libOpen') : '✏️ เปิด';
     const lblSave = t ? t('dyn.libSave') : '💾 บันทึก';
 
+    const pinTitle = t ? t('dyn.pinToFirst') : 'ปักหมุดให้อยู่อันแรก';
+    const unpinTitle = t ? t('dyn.unpinItem') : 'ยกเลิกปักหมุด';
+
     filtered.forEach(item => {
       const iso = this.getItemIsoDate(item);
       const isActive = item.id === this.activeShelfId;
+      const isPinned = !!item.pinned;
       const card = document.createElement('div');
-      card.className = `lib-card ${isActive ? 'active-item' : ''}`;
+      card.className = `lib-card ${isActive ? 'active-item' : ''} ${isPinned ? 'is-pinned' : ''}`;
       card.innerHTML = `
         <div class="lib-card-thumb">
+          ${isPinned ? `<span class="lib-card-pin-badge">📌 Pinned</span>` : ''}
           <img src="${item.dataUrl}" alt="Capture" loading="lazy">
         </div>
         <div class="lib-card-meta">
@@ -1800,7 +1888,7 @@ class SnagitApp {
         </div>
         <div class="lib-card-actions">
           <button class="lib-card-btn btn-lib-open">${lblOpen}</button>
-          <button class="lib-card-btn btn-lib-pin" title="ปักหมุดลอยบนหน้าจอ (Pin)">📌</button>
+          <button class="lib-card-btn btn-lib-pin ${isPinned ? 'pinned' : ''}" title="${isPinned ? unpinTitle : pinTitle}">📌</button>
           <button class="lib-card-btn btn-lib-save">${lblSave}</button>
           <button class="lib-card-btn danger btn-lib-del">🗑️</button>
         </div>
@@ -1825,7 +1913,7 @@ class SnagitApp {
       if (btnPinItem) {
         btnPinItem.onclick = async (e) => {
           e.stopPropagation();
-          await this.pinImageDataUrl(item.dataUrl);
+          await this.togglePinCaptureItem(item.id);
         };
       }
       if (btnSaveItem) {

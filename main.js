@@ -1818,9 +1818,26 @@ function toLocalIsoDate(ts) {
   return `${yyyy}-${mm}-${dd}`;
 }
 
+function sortCapturesMetadata(metadata) {
+  if (!Array.isArray(metadata)) return [];
+  return metadata.sort((a, b) => {
+    const ap = a && a.pinned ? 1 : 0;
+    const bp = b && b.pinned ? 1 : 0;
+    if (ap !== bp) return bp - ap;
+    if (ap === 1) {
+      const aPinTs = typeof a.pinnedAt === 'number' ? a.pinnedAt : (typeof a.timestamp === 'number' ? a.timestamp : (parseInt(a.id, 10) || 0));
+      const bPinTs = typeof b.pinnedAt === 'number' ? b.pinnedAt : (typeof b.timestamp === 'number' ? b.timestamp : (parseInt(b.id, 10) || 0));
+      return bPinTs - aPinTs;
+    }
+    const aTs = typeof a.timestamp === 'number' ? a.timestamp : (parseInt(a.id, 10) || 0);
+    const bTs = typeof b.timestamp === 'number' ? b.timestamp : (parseInt(b.id, 10) || 0);
+    return bTs - aTs;
+  });
+}
+
 // IPC: Persistent Captures Library & History
 ipcMain.handle('get-captures-history', async () => {
-  const metadata = readCapturesMetadata();
+  const metadata = sortCapturesMetadata(readCapturesMetadata());
   // Map files to base64 data URLs for fast renderer display
   const items = [];
   for (const item of metadata) {
@@ -1839,6 +1856,8 @@ ipcMain.handle('get-captures-history', async () => {
           date: item.date,
           timestamp: parsedTs,
           isoDate,
+          pinned: !!item.pinned,
+          pinnedAt: item.pinned ? (typeof item.pinnedAt === 'number' ? item.pinnedAt : parsedTs) : null,
           dataUrl: `data:image/png;base64,${fileBuf.toString('base64')}`
         });
       } catch (e) {
@@ -1871,11 +1890,14 @@ ipcMain.handle('save-capture-to-history', async (event, dataUrl) => {
       time: timeStr,
       date: dateStr,
       timestamp: ts,
-      isoDate
+      isoDate,
+      pinned: false,
+      pinnedAt: null
     };
 
     const metadata = readCapturesMetadata();
-    metadata.unshift(record); // Prepend newest
+    metadata.unshift(record);
+    sortCapturesMetadata(metadata);
     writeCapturesMetadata(metadata);
 
     return {
@@ -1885,11 +1907,37 @@ ipcMain.handle('save-capture-to-history', async (event, dataUrl) => {
       date: dateStr,
       timestamp: ts,
       isoDate,
+      pinned: false,
+      pinnedAt: null,
       dataUrl
     };
   } catch (err) {
     console.error('Error saving capture to history:', err);
     throw err;
+  }
+});
+
+ipcMain.handle('toggle-pin-capture-history', async (event, id) => {
+  try {
+    ensureCapturesDir();
+    const metadata = readCapturesMetadata();
+    const item = metadata.find((i) => i.id === id);
+    if (!item) {
+      return { success: false, error: 'Item not found' };
+    }
+    item.pinned = !item.pinned;
+    item.pinnedAt = item.pinned ? Date.now() : null;
+    sortCapturesMetadata(metadata);
+    writeCapturesMetadata(metadata);
+    return {
+      success: true,
+      id: item.id,
+      pinned: item.pinned,
+      pinnedAt: item.pinnedAt
+    };
+  } catch (err) {
+    console.error('Error toggling pin capture:', err);
+    return { success: false, error: err.message };
   }
 });
 

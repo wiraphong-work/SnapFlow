@@ -44,7 +44,7 @@
         </button>
         <button class="titlebar-btn-settings" id="btn-open-updater" data-i18n-title="titlebar.updatesTitle" title="ตรวจสอบอัปเดตหรือสลับเวอร์ชันจาก GitHub">
           <span data-i18n="titlebar.updates">🔄 อัปเดต</span>
-          <span id="badge-app-version" style="opacity: 0.85; font-size: 10.5px;">v1.2.7</span>
+          <span id="badge-app-version" style="opacity: 0.85; font-size: 10.5px;">v1.2.8</span>
         </button>
         <label class="autostart-toggle" data-i18n-title="titlebar.quickBarTitle"
           title="แสดงแถบเมนูด่วนขอบจอ (Quick Bar) เพื่อเรียกใช้โหมดแคปภาพและต่อภาพได้ทันที">
@@ -234,10 +234,10 @@
 
       <div class="nav-divider"></div>
 
-      <!-- Pin Image Always-On-Top Button (Issue #5) -->
-      <button class="btn btn-ghost" id="btn-pin-image" title="ปักหมุดภาพลอยบนหน้าจอ (Ctrl+P)" style="border: 1px solid #BFDBFE; background: #EFF6FF; color: #1D4ED8;">
-        <span>📌</span>
-        <span data-i18n="nav.pinImage">Pin</span>
+      <!-- Float Image Always-On-Top Window Button -->
+      <button class="btn btn-ghost" id="btn-pin-image" title="ลอยภาพนี้ทับหน้าจอตลอดเวลา (Float on Top — Ctrl+P)" style="border: 1px solid #BFDBFE; background: #EFF6FF; color: #1D4ED8;">
+        <span>🪟</span>
+        <span data-i18n="nav.floatImage">ลอยหน้าจอ</span>
       </button>
 
       <!-- Copy to Clipboard Button (Main Snagit action) -->
@@ -1137,6 +1137,7 @@
       <div class="library-filter-bar">
         <div class="library-quick-filters">
           <button class="lib-pill-btn active" data-range="all" data-i18n="modal.libAll">ทั้งหมด</button>
+          <button class="lib-pill-btn" data-range="pinned" data-i18n="modal.libPinned">📌 ปักหมุด</button>
           <button class="lib-pill-btn" data-range="today" data-i18n="modal.libToday">วันนี้</button>
           <button class="lib-pill-btn" data-range="yesterday" data-i18n="modal.libYesterday">เมื่อวาน</button>
           <button class="lib-pill-btn" data-range="7d" data-i18n="modal.lib7d">7 วันล่าสุด</button>
@@ -1183,7 +1184,7 @@
         <div style="display: flex; align-items: center; justify-content: space-between; background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 10px; padding: 10px 14px; gap: 8px;">
           <div>
             <div style="font-size: 12px; color: #64748B;" data-i18n="modal.updCurrent">เวอร์ชันที่ใช้งานอยู่</div>
-            <div style="font-size: 16px; font-weight: 800; color: #0F172A;" id="lbl-current-version">v1.2.7</div>
+            <div style="font-size: 16px; font-weight: 800; color: #0F172A;" id="lbl-current-version">v1.2.8</div>
           </div>
           <div style="display: flex; align-items: center; gap: 6px;">
             <button class="btn btn-ghost" id="btn-show-whats-new" data-i18n="modal.updWhatsNew" style="font-size: 12px; padding: 6px 10px;">✨ มีอะไรใหม่</button>

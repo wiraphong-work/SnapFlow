@@ -77,6 +77,7 @@ contextBridge.exposeInMainWorld('snagitAPI', {
   getCapturesHistory: () => ipcRenderer.invoke('get-captures-history'),
   saveCaptureToHistory: (dataUrl) => ipcRenderer.invoke('save-capture-to-history', dataUrl),
   updateCaptureInHistory: (data) => ipcRenderer.invoke('update-capture-in-history', data),
+  togglePinCaptureInHistory: (id) => ipcRenderer.invoke('toggle-pin-capture-history', id),
   deleteCaptureFromHistory: (id) => ipcRenderer.invoke('delete-capture-from-history', id),
   clearCapturesHistory: () => ipcRenderer.invoke('clear-captures-history'),
 
