@@ -557,12 +557,12 @@ class SnagitEditor {
       }
 
       // Clicking empty canvas while a symbol is selected: clear its selection frame immediately!
+      // (Exclude Step tool so user can rapidly stamp 1 -> 2 -> 3 without wasting a click!)
       if (this.selectedAnnotation) {
         this.deselectAll();
         this.render();
         this.updateSelectionUI();
-        // For single-click placement tools, this click only clears the frame (just like Text/Select)
-        if (this.activeTool === 'step' || this.activeTool === 'text' || this.activeTool === 'callout') {
+        if (this.activeTool === 'text' || this.activeTool === 'callout') {
           return;
         }
       }

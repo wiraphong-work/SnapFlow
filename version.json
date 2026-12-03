@@ -16,7 +16,7 @@
                                            "แยกปุ่ม 🪟 ลอยหน้าจอ (Float on Top — Ctrl+P) ด้านบนไว้อย่างชัดเจนสำหรับลอยภาพอ้างอิงทับโปรแกรมอื่น"
                                        ],
                          "downloadUrl":  "https://raw.githubusercontent.com/wiraphong-work/SnapFlow/main/releases/v1.2.8.zip",
-                         "sha256":  "15b06d8f0042e596c8c159748de67bceb6cfea061d425d449af4be9808fa3271"
+                         "sha256":  "a4b2427d84ba67412a9010f00666126ce469e68686688852dda54875f42dc5c2"
                      },
                      {
                          "version":  "1.2.7",
@@ -76,5 +76,5 @@
                          "sha256":  "3abb0242598d5719848837d4fa48f045412a74e85e8e8f215c0dbd5940bb0eb8"
                      }
                  ],
-    "sha256":  "15b06d8f0042e596c8c159748de67bceb6cfea061d425d449af4be9808fa3271"
+    "sha256":  "a4b2427d84ba67412a9010f00666126ce469e68686688852dda54875f42dc5c2"
 }
