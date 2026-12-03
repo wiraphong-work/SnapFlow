@@ -13,6 +13,12 @@ contextBridge.exposeInMainWorld('snagitAPI', {
   // Desktop Region Snip, Auto-Scroll & Panoramic Capture
   startDesktopSnip: (mode) => ipcRenderer.invoke('start-desktop-snip', mode),
   getSnipData: () => ipcRenderer.invoke('get-snip-data'),
+  startCrossDrag: () => ipcRenderer.invoke('start-cross-drag'),
+  finishCrossDrag: () => ipcRenderer.invoke('finish-cross-drag'),
+  cancelCrossDrag: () => ipcRenderer.send('cancel-cross-drag'),
+  onCrossDragUpdate: (callback) => {
+    ipcRenderer.on('cross-drag-update', (event, payload) => callback(payload));
+  },
   enterLiveScrollMode: (opts) => ipcRenderer.invoke('enter-live-scroll-mode', opts),
   setSnipperMouseIgnore: (ignore) => ipcRenderer.invoke('set-snipper-mouse-ignore', ignore),
   sendScrollStep: (opts) => ipcRenderer.invoke('send-scroll-step', opts),
@@ -120,5 +126,6 @@ contextBridge.exposeInMainWorld('snagitAPI', {
   saveUpdateSettings: (cfg) => ipcRenderer.invoke('save-update-settings', cfg),
   getVersionHistory: () => ipcRenderer.invoke('get-version-history'),
   checkForUpdate: () => ipcRenderer.invoke('check-for-update'),
-  applyAppUpdate: (payload) => ipcRenderer.invoke('apply-app-update', payload)
+  applyAppUpdate: (payload) => ipcRenderer.invoke('apply-app-update', payload),
+  consumePostUpdateNotice: () => ipcRenderer.invoke('consume-post-update-notice')
 });

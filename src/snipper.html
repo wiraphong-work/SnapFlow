@@ -734,6 +734,8 @@
     let activeLiveDisplay = null;
     let isActiveDisplay = true;
     let dragHasMoved = false;
+    let crossDragRemote = null;
+    let activeDragPointerId = null;
 
     function dipRectToCanvas(r) {
       const rx = cssWidth / Math.max(1, screenBounds.width);
@@ -824,6 +826,38 @@
         window.snagitAPI.onLiveScrollCommand((cmd) => {
           if (cmd === 'cancel') cancelSnip();
           else if (cmd === 'finish') finishLiveStitch();
+        });
+      }
+
+      if (window.snagitAPI && window.snagitAPI.onCrossDragUpdate) {
+        window.snagitAPI.onCrossDragUpdate((payload) => {
+          if (uiState === 'live') return;
+          if (!payload || !payload.active) {
+            crossDragRemote = null;
+            if (uiState !== 'dragging') {
+              selRect = { x: 0, y: 0, w: 0, h: 0 };
+              render();
+            }
+            return;
+          }
+          crossDragRemote = payload;
+          if (payload.moved && payload.globalRect && screenBounds) {
+            dragHasMoved = true;
+            if (banner) banner.style.display = 'none';
+            if (fsArrowsWrap) fsArrowsWrap.style.display = 'none';
+            if (magnifier) magnifier.style.display = 'none';
+            const gr = payload.globalRect;
+            const ix1 = Math.max(gr.x, screenBounds.x);
+            const iy1 = Math.max(gr.y, screenBounds.y);
+            const ix2 = Math.min(gr.x + gr.w, screenBounds.x + screenBounds.width);
+            const iy2 = Math.min(gr.y + gr.h, screenBounds.y + screenBounds.height);
+            if (ix2 > ix1 && iy2 > iy1) {
+              selRect = dipRectToCanvas({ x: ix1, y: iy1, width: ix2 - ix1, height: iy2 - iy1 });
+            } else {
+              selRect = { x: 0, y: 0, w: 0, h: 0 };
+            }
+            render();
+          }
         });
       }
 
@@ -958,7 +992,8 @@
       ctx.fillStyle = 'rgba(0, 0, 0, 0.42)';
       ctx.fillRect(0, 0, w, h);
 
-      if (uiState === 'dragging' || uiState === 'selected') {
+      const isCrossDragging = !!(crossDragRemote && crossDragRemote.active && crossDragRemote.moved);
+      if (uiState === 'dragging' || uiState === 'selected' || isCrossDragging) {
         const { x: selX, y: selY, w: selW, h: selH } = selRect;
         if (selW > 0 && selH > 0) {
           ctx.save();
@@ -987,29 +1022,49 @@
             ctx.fillRect(px - 3, py - 3, anchorSize, anchorSize);
           }
 
-          // Dimension badge at top-left of selection (exact native pixels across mixed-DPI & multi-monitor)
-          const srcW = (fullImg && (fullImg.naturalWidth || fullImg.width)) || (w * scaleFactor);
-          const srcH = (fullImg && (fullImg.naturalHeight || fullImg.height)) || (h * scaleFactor);
-          const outW = Math.max(1, Math.round((selW / Math.max(1, w)) * srcW));
-          const outH = Math.max(1, Math.round((selH / Math.max(1, h)) * srcH));
-          const dimText = `${outW} × ${outH} px`;
-          ctx.font = '700 12px monospace';
-          const textWidth = ctx.measureText(dimText).width;
-          const badgeW = textWidth + 16;
-          const badgeH = 24;
-          let badgeY = selY - badgeH - 8;
-          if (badgeY < 8) badgeY = selY + 8;
-          let badgeX = Math.max(8, Math.min(w - badgeW - 8, selX));
+          // Dimension badge: show total cross-monitor dimensions on the monitor holding the cursor (or local 1:1 pixels)
+          const gr = isCrossDragging ? crossDragRemote.globalRect : null;
+          const cursorOnThisDisplay = !gr || (
+            crossDragRemote.cursorX >= screenBounds.x &&
+            crossDragRemote.cursorX <= screenBounds.x + screenBounds.width &&
+            crossDragRemote.cursorY >= screenBounds.y &&
+            crossDragRemote.cursorY <= screenBounds.y + screenBounds.height
+          );
+          if (cursorOnThisDisplay) {
+            const isSpanningOther = gr && (
+              gr.x < screenBounds.x ||
+              gr.y < screenBounds.y ||
+              (gr.x + gr.w) > (screenBounds.x + screenBounds.width) ||
+              (gr.y + gr.h) > (screenBounds.y + screenBounds.height)
+            );
+            let dimText;
+            if (isSpanningOther) {
+              dimText = `🖥️ 2 จอ: ${Math.round(gr.w)} × ${Math.round(gr.h)} px`;
+            } else {
+              const srcW = (fullImg && (fullImg.naturalWidth || fullImg.width)) || (w * scaleFactor);
+              const srcH = (fullImg && (fullImg.naturalHeight || fullImg.height)) || (h * scaleFactor);
+              const outW = Math.max(1, Math.round((selW / Math.max(1, w)) * srcW));
+              const outH = Math.max(1, Math.round((selH / Math.max(1, h)) * srcH));
+              dimText = `${outW} × ${outH} px`;
+            }
+            ctx.font = '700 12px "Segoe UI", monospace';
+            const textWidth = ctx.measureText(dimText).width;
+            const badgeW = textWidth + 16;
+            const badgeH = 24;
+            let badgeY = selY - badgeH - 8;
+            if (badgeY < 8) badgeY = selY + 8;
+            let badgeX = Math.max(8, Math.min(w - badgeW - 8, selX));
 
-          ctx.fillStyle = uiState === 'selected' ? '#F59E0B' : '#0066FF';
-          ctx.beginPath();
-          ctx.roundRect(badgeX, badgeY, badgeW, badgeH, 6);
-          ctx.fill();
+            ctx.fillStyle = uiState === 'selected' ? '#F59E0B' : '#0066FF';
+            ctx.beginPath();
+            ctx.roundRect(badgeX, badgeY, badgeW, badgeH, 6);
+            ctx.fill();
 
-          ctx.fillStyle = uiState === 'selected' ? '#0F172A' : '#FFFFFF';
-          ctx.textAlign = 'center';
-          ctx.textBaseline = 'middle';
-          ctx.fillText(dimText, badgeX + badgeW / 2, badgeY + badgeH / 2);
+            ctx.fillStyle = uiState === 'selected' ? '#0F172A' : '#FFFFFF';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(dimText, badgeX + badgeW / 2, badgeY + badgeH / 2);
+          }
           ctx.restore();
         }
       } else {
@@ -1132,6 +1187,54 @@
       const croppedDataUrl = cropCanvas.toDataURL('image/png');
       if (window.snagitAPI && window.snagitAPI.finishSnip) {
         await window.snagitAPI.finishSnip(croppedDataUrl);
+      }
+    }
+
+    // Seamless Cross-Monitor Stitch Crop (Monitor 1 @ 100% <-> Monitor 2 @ 150% with exact DIP alignment!)
+    async function finishCrossMonitorCrop(globalRect, slices) {
+      if (!globalRect || !Array.isArray(slices) || slices.length === 0) return;
+      const maxScale = Math.max(1, ...slices.map((s) => s.scale || 1));
+      const outScale = Math.min(maxScale, 4096 / Math.max(1, globalRect.w), 4096 / Math.max(1, globalRect.h));
+      const outW = Math.max(1, Math.round(globalRect.w * outScale));
+      const outH = Math.max(1, Math.round(globalRect.h * outScale));
+
+      const outCanvas = document.createElement('canvas');
+      outCanvas.width = outW;
+      outCanvas.height = outH;
+      const outCtx = outCanvas.getContext('2d');
+      outCtx.fillStyle = '#FFFFFF';
+      outCtx.fillRect(0, 0, outW, outH);
+
+      await Promise.all(slices.map((sl) => new Promise((resolve) => {
+        const im = new Image();
+        im.onload = () => {
+          const b = sl.bounds;
+          const ix1 = Math.max(globalRect.x, b.x);
+          const iy1 = Math.max(globalRect.y, b.y);
+          const ix2 = Math.min(globalRect.x + globalRect.w, b.x + b.width);
+          const iy2 = Math.min(globalRect.y + globalRect.h, b.y + b.height);
+          if (ix2 > ix1 && iy2 > iy1) {
+            const sx = ((ix1 - b.x) / Math.max(1, b.width)) * im.naturalWidth;
+            const sy = ((iy1 - b.y) / Math.max(1, b.height)) * im.naturalHeight;
+            const sw = ((ix2 - ix1) / Math.max(1, b.width)) * im.naturalWidth;
+            const sh = ((iy2 - iy1) / Math.max(1, b.height)) * im.naturalHeight;
+
+            const dx = (ix1 - globalRect.x) * outScale;
+            const dy = (iy1 - globalRect.y) * outScale;
+            const dw = (ix2 - ix1) * outScale;
+            const dh = (iy2 - iy1) * outScale;
+
+            outCtx.drawImage(im, sx, sy, sw, sh, dx, dy, dw, dh);
+          }
+          resolve();
+        };
+        im.onerror = () => resolve();
+        im.src = sl.image;
+      })));
+
+      const stitchedDataUrl = outCanvas.toDataURL('image/png');
+      if (window.snagitAPI && window.snagitAPI.finishSnip) {
+        await window.snagitAPI.finishSnip(stitchedDataUrl);
       }
     }
 
@@ -1584,19 +1687,22 @@
       }
 
       if (uiState === 'dragging') {
-        if (!dragHasMoved && Math.hypot(currentX - startX, currentY - startY) > 7) {
-          dragHasMoved = true;
+        // When cross-drag broadcaster isn't available, fall back to local mouse coords
+        if (!window.snagitAPI || !window.snagitAPI.startCrossDrag) {
+          if (!dragHasMoved && Math.hypot(currentX - startX, currentY - startY) > 7) {
+            dragHasMoved = true;
+          }
+          if (dragHasMoved) {
+            selRect = {
+              x: Math.min(startX, currentX),
+              y: Math.min(startY, currentY),
+              w: Math.abs(currentX - startX),
+              h: Math.abs(currentY - startY)
+            };
+            render();
+          }
         }
-        if (dragHasMoved) {
-          selRect = {
-            x: Math.min(startX, currentX),
-            y: Math.min(startY, currentY),
-            w: Math.abs(currentX - startX),
-            h: Math.abs(currentY - startY)
-          };
-          render();
-        }
-      } else if (uiState === 'idle') {
+      } else if (uiState === 'idle' && !(crossDragRemote && crossDragRemote.active)) {
         if (!isPointerInside) {
           isPointerInside = true;
           setIdleUiVisible(true);
@@ -1612,7 +1718,7 @@
     });
 
     document.addEventListener('mouseleave', () => {
-      if (uiState === 'idle') {
+      if (uiState === 'idle' && !(crossDragRemote && crossDragRemote.active)) {
         isPointerInside = false;
         hoveredAutoRegion = null;
         magnifier.style.display = 'none';
@@ -1621,18 +1727,22 @@
       }
     });
 
-    window.addEventListener('mousedown', (e) => {
+    window.addEventListener('pointerdown', (e) => {
       if (e.button !== 0 || uiState === 'live') return;
       if (isEventOnOverlayControls(e)) return;
 
       // Refresh hovered auto-region right at click point so instant click works even before moving mouse!
       hoveredAutoRegion = findAutoDetectedRegion(e.clientX, e.clientY, e.shiftKey);
 
-      // Start selection (will either instant-capture hoveredAutoRegion on click OR freeform drag if moved > 7px)
+      // Capture pointer on canvas so dragging smoothly OUT of Monitor 1 onto Monitor 2 NEVER drops pointerup!
+      activeDragPointerId = e.pointerId;
+      try { canvas.setPointerCapture(e.pointerId); } catch (_) { }
+
       uiState = 'dragging';
       dragHasMoved = false;
       document.body.className = '';
       fsArrowsWrap.style.display = 'none';
+      if (banner) banner.style.display = 'none';
       updateSelectionOverlayWidgets();
 
       startX = e.clientX;
@@ -1641,14 +1751,39 @@
       currentY = e.clientY;
       selRect = { x: startX, y: startY, w: 0, h: 0 };
       magnifier.style.display = 'none';
+
+      if (window.snagitAPI && window.snagitAPI.startCrossDrag) {
+        window.snagitAPI.startCrossDrag().catch(() => {});
+      }
       render();
     });
 
-    window.addEventListener('mouseup', async (e) => {
-      if (uiState !== 'dragging') return;
+    async function completePointerDrag(e) {
+      if (uiState !== 'dragging') {
+        if (crossDragRemote && crossDragRemote.active && window.snagitAPI && window.snagitAPI.finishCrossDrag) {
+          const dragRes = await window.snagitAPI.finishCrossDrag().catch(() => null);
+          crossDragRemote = null;
+          if (dragRes && dragRes.moved && dragRes.spanning && Array.isArray(dragRes.slices) && dragRes.slices.length > 1) {
+            await finishCrossMonitorCrop(dragRes.globalRect, dragRes.slices);
+          }
+        }
+        return;
+      }
+      if (activeDragPointerId !== null) {
+        try { canvas.releasePointerCapture(activeDragPointerId); } catch (_) { }
+        activeDragPointerId = null;
+      }
+
+      let dragRes = null;
+      if (window.snagitAPI && window.snagitAPI.finishCrossDrag) {
+        try { dragRes = await window.snagitAPI.finishCrossDrag(); } catch (_) { }
+      }
+      crossDragRemote = null;
+
+      const didMove = dragRes ? !!dragRes.moved : dragHasMoved;
 
       // Case 1: Single click (no drag) -> Instant Snagit Auto-Detect Capture of the highlighted window/panel!
-      if (!dragHasMoved && hoveredAutoRegion && hoveredAutoRegion.w > 20 && hoveredAutoRegion.h > 20) {
+      if (!didMove && hoveredAutoRegion && hoveredAutoRegion.w > 20 && hoveredAutoRegion.h > 20) {
         selRect = {
           x: hoveredAutoRegion.x,
           y: hoveredAutoRegion.y,
@@ -1672,9 +1807,26 @@
         return;
       }
 
-      // Case 2: User clicked and dragged -> Custom Region Capture
+      // Case 2: Cross-Monitor Spanning Drag (Monitor 1 <-> Monitor 2!) -> Stitch exact slices seamlessly!
+      if (dragRes && dragRes.moved && dragRes.spanning && Array.isArray(dragRes.slices) && dragRes.slices.length > 1) {
+        uiState = 'idle';
+        await finishCrossMonitorCrop(dragRes.globalRect, dragRes.slices);
+        return;
+      }
+
+      // Case 3: Single-Monitor Custom Region Drag -> 100% pure 1:1 native pixel crop!
+      if (dragRes && dragRes.moved && dragRes.globalRect) {
+        const gr = dragRes.globalRect;
+        const ix1 = Math.max(gr.x, screenBounds.x);
+        const iy1 = Math.max(gr.y, screenBounds.y);
+        const ix2 = Math.min(gr.x + gr.w, screenBounds.x + screenBounds.width);
+        const iy2 = Math.min(gr.y + gr.h, screenBounds.y + screenBounds.height);
+        if (ix2 > ix1 && iy2 > iy1) {
+          selRect = dipRectToCanvas({ x: ix1, y: iy1, width: ix2 - ix1, height: iy2 - iy1 });
+        }
+      }
+
       if (selRect.w > 10 && selRect.h > 10) {
-        // If launched explicitly in Panoramic, Scroll-Down, or Scroll-Right mode, start immediately on the chosen region!
         if (initialMode === 'panoramic') {
           startLiveCaptureMode('panoramic', false);
           return;
@@ -1687,12 +1839,19 @@
           startLiveCaptureMode('horizontal', false);
           return;
         }
-
-        // Instant Snagit Image Capture: Drag & release immediately saves, copies to clipboard & opens in Editor!
         uiState = 'idle';
         await finishStaticCrop();
       } else {
-        // Tiny click -> reset back to idle with fullscreen arrows
+        resetToIdle();
+      }
+    }
+
+    window.addEventListener('pointerup', completePointerDrag);
+    window.addEventListener('pointercancel', () => {
+      if (uiState === 'dragging') {
+        if (window.snagitAPI && window.snagitAPI.cancelCrossDrag) {
+          window.snagitAPI.cancelCrossDrag();
+        }
         resetToIdle();
       }
     });

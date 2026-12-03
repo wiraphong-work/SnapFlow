@@ -2501,6 +2501,8 @@ class SnagitApp {
     const wnVersions = document.getElementById('btn-whats-new-versions');
     const wnVerPill = document.getElementById('whats-new-ver-pill');
     const wnDate = document.getElementById('whats-new-date');
+    const wnTitle = document.getElementById('whats-new-title');
+    const wnSub = document.getElementById('whats-new-sub');
     const wnList = document.getElementById('whats-new-list');
 
     if (!window.snagitAPI || !window.snagitAPI.getUpdateSettings) return;
@@ -2523,15 +2525,45 @@ class SnagitApp {
       markWhatsNewSeen();
     };
 
-    const openWhatsNewModal = (info = null) => {
+    const openWhatsNewModal = (info = null, postUpdateMeta = null) => {
       if (!wnModal) return;
+      const i18n = window.SnapFlowI18n;
+      const t = (k, vars, fb) => (i18n && i18n.t ? i18n.t(k, vars) : fb);
       const data = info || localReleaseInfo;
-      const ver = data.currentVersion || currentVersionStr || '1.2.5';
+      const ver = (postUpdateMeta && postUpdateMeta.toVersion) || data.currentVersion || currentVersionStr || '1.2.5';
+      const fromVer = (postUpdateMeta && postUpdateMeta.fromVersion) || '';
+      const isRollback = !!(postUpdateMeta && postUpdateMeta.action === 'rollback');
       const relDate = data.releaseDate || '';
       const notes = Array.isArray(data.changelog) ? data.changelog.filter(Boolean) : [];
 
-      if (wnVerPill) wnVerPill.textContent = `✨ SnapFlow v${ver}`;
+      if (wnVerPill) {
+        if (postUpdateMeta && fromVer && fromVer !== ver) {
+          wnVerPill.textContent = isRollback
+            ? `⏪ v${fromVer} → v${ver}`
+            : `✅ v${fromVer} → v${ver}`;
+        } else if (postUpdateMeta) {
+          wnVerPill.textContent = `✅ SnapFlow v${ver}`;
+        } else {
+          wnVerPill.textContent = `✨ SnapFlow v${ver}`;
+        }
+      }
       if (wnDate) wnDate.textContent = relDate ? `📅 ${relDate}` : '';
+      if (wnTitle) {
+        wnTitle.textContent = postUpdateMeta
+          ? (isRollback
+            ? t('whatsNew.titleRollback', null, 'สลับเวอร์ชันเรียบร้อยแล้ว! ✅')
+            : t('whatsNew.titleDone', null, 'อัปเดตเวอร์ชันเสร็จเรียบร้อย! 🎉'))
+          : t('whatsNew.title', null, 'อัปเดตเวอร์ชันใหม่เรียบร้อย! 🎉');
+      }
+      if (wnSub) {
+        if (postUpdateMeta && fromVer && fromVer !== ver) {
+          wnSub.textContent = isRollback
+            ? t('whatsNew.subRollback', { from: fromVer, to: ver }, `สลับเวอร์ชันจาก v${fromVer} ไปยัง v${ver} เรียบร้อยแล้ว`)
+            : t('whatsNew.subDone', { from: fromVer, to: ver }, `อัปเดตจาก v${fromVer} เป็น v${ver} สำเร็จแล้ว พร้อมใช้งานทันที`);
+        } else {
+          wnSub.textContent = t('whatsNew.sub', null, 'นี่คือฟีเจอร์และการปรับปรุงใหม่ที่พร้อมให้คุณใช้งานในเวอร์ชันนี้');
+        }
+      }
 
       if (wnList) {
         const icons = ['✨', '🎯', '🛡️', '⚡', '🎉', '🚀'];
@@ -2757,8 +2789,9 @@ class SnagitApp {
             await window.snagitAPI.applyAppUpdate(pendingUpdatePayload);
           } else {
             this.showToast(`✨ พบเวอร์ชันใหม่ v${res.latestVersion}! พร้อมอัปเดตแล้ว`);
-            // Pop open the updater modal automatically so the user is notified clearly on launch!
-            if (modal) {
+            // Pop open the updater modal automatically so the user is notified clearly on launch
+            // (unless the post-update What's New popup is currently displayed)
+            if (modal && (!wnModal || wnModal.style.display !== 'flex')) {
               modal.style.display = 'flex';
             }
           }
@@ -2773,12 +2806,26 @@ class SnagitApp {
 
     await refreshSettingsUI();
 
-    // Auto-show gorgeous "What's New" popup once after upgrading to a new version!
+    // Auto-show Editor + Celebration Popup immediately after an update/rollback (or first launch of a new version)!
     try {
+      const postUpdateNotice = window.snagitAPI.consumePostUpdateNotice
+        ? await window.snagitAPI.consumePostUpdateNotice()
+        : null;
       const lastSeenVer = localStorage.getItem('snapflow_last_seen_version') || '';
-      if (currentVersionStr && lastSeenVer !== currentVersionStr) {
+      if (postUpdateNotice) {
+        const ver = postUpdateNotice.toVersion || currentVersionStr;
+        const i18n = window.SnapFlowI18n;
+        const isRollback = postUpdateNotice.action === 'rollback';
+        const toastMsg = (i18n && i18n.t)
+          ? i18n.t(isRollback ? 'whatsNew.toastRollback' : 'whatsNew.toastDone', { ver })
+          : (isRollback ? `✅ สลับเป็น SnapFlow v${ver} เรียบร้อยแล้ว!` : `✅ อัปเดต SnapFlow v${ver} เสร็จเรียบร้อยแล้ว!`);
         setTimeout(() => {
-          openWhatsNewModal(localReleaseInfo);
+          this.showToast(toastMsg);
+          openWhatsNewModal(localReleaseInfo, postUpdateNotice);
+        }, 350);
+      } else if (currentVersionStr && lastSeenVer !== currentVersionStr) {
+        setTimeout(() => {
+          openWhatsNewModal(localReleaseInfo, null);
         }, 650);
       }
     } catch (_) {}

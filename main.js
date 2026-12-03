@@ -105,6 +105,8 @@ process.on('unhandledRejection', (reason) => {
 let mainWindow = null;
 const snipperWindows = new Map(); // displayId -> BrowserWindow
 const snipDataBySenderId = new Map(); // webContents.id -> per-display snipData
+let snipSessionDisplays = []; // Active displays snapshot for seamless cross-monitor stitching
+let crossDragState = { active: false, startX: 0, startY: 0, curX: 0, curY: 0, timer: null };
 let activeLiveSnipWin = null;
 let isClosingSnippers = false;
 let widgetWindow = null;
@@ -114,6 +116,22 @@ let isQuitting = false;
 let isLiveScrollActive = false;
 let wasMainVisibleBeforeSnip = false;
 
+function stopCrossDragTimer() {
+  if (crossDragState.timer) {
+    clearInterval(crossDragState.timer);
+    crossDragState.timer = null;
+  }
+  crossDragState.active = false;
+}
+
+function broadcastCrossDrag(payload) {
+  for (const win of snipperWindows.values()) {
+    if (win && !win.isDestroyed()) {
+      try { win.webContents.send('cross-drag-update', payload); } catch (_) { }
+    }
+  }
+}
+
 function hasActiveSnipper() {
   for (const win of snipperWindows.values()) {
     if (win && !win.isDestroyed()) return true;
@@ -122,6 +140,7 @@ function hasActiveSnipper() {
 }
 
 function closeAllSnipperWindows(exceptWin = null) {
+  stopCrossDragTimer();
   isClosingSnippers = true;
   try {
     for (const [dispId, win] of Array.from(snipperWindows.entries())) {
@@ -134,6 +153,7 @@ function closeAllSnipperWindows(exceptWin = null) {
     }
     if (!exceptWin) {
       snipDataBySenderId.clear();
+      snipSessionDisplays = [];
       activeLiveSnipWin = null;
     }
   } finally {
@@ -141,6 +161,136 @@ function closeAllSnipperWindows(exceptWin = null) {
   }
 }
 const isHiddenLaunch = process.argv.includes('--hidden');
+const isPostUpdateArg = process.argv.includes('--post-update');
+let pendingPostUpdateNotice = null;
+let shouldForceForegroundOnLoad = false;
+
+function getPostUpdateNoticeFilePath() {
+  return path.join(app.getPath('userData'), 'post_update_notice.json');
+}
+
+function writePostUpdateNoticeMarker(info) {
+  try {
+    const noticePath = getPostUpdateNoticeFilePath();
+    fs.mkdirSync(path.dirname(noticePath), { recursive: true });
+    fs.writeFileSync(noticePath, JSON.stringify({
+      fromVersion: String(info.fromVersion || '').replace(/^v/i, ''),
+      toVersion: String(info.toVersion || '').replace(/^v/i, ''),
+      action: info.action === 'rollback' ? 'rollback' : 'update',
+      timestamp: Date.now()
+    }, null, 2), 'utf8');
+  } catch (err) {
+    debugLog('writePostUpdateNoticeMarker warning:', err);
+  }
+}
+
+function detectPostUpdateLaunch() {
+  let detected = null;
+  let currentVersion = '';
+  try {
+    currentVersion = String(readLocalVersionInfo().version || app.getVersion() || '1.0.0').replace(/^v/i, '');
+  } catch (_) {
+    currentVersion = String(app.getVersion() || '1.0.0').replace(/^v/i, '');
+  }
+
+  // 1. Explicit marker written by v1.2.11+ right before relaunching
+  const noticePath = getPostUpdateNoticeFilePath();
+  try {
+    if (fs.existsSync(noticePath)) {
+      const raw = fs.readFileSync(noticePath, 'utf8').replace(/^\uFEFF/, '');
+      try { fs.unlinkSync(noticePath); } catch (_) { }
+      const parsed = JSON.parse(raw);
+      if (parsed && (!parsed.timestamp || (Date.now() - Number(parsed.timestamp) < 5 * 60 * 1000))) {
+        detected = {
+          fromVersion: String(parsed.fromVersion || '').replace(/^v/i, ''),
+          toVersion: currentVersion,
+          action: parsed.action === 'rollback' ? 'rollback' : 'update',
+          timestamp: Number(parsed.timestamp) || Date.now()
+        };
+      }
+    }
+  } catch (err) {
+    debugLog('detectPostUpdateLaunch marker read warning:', err);
+  }
+
+  const prefs = readAppPrefs();
+  const prevLaunchedVer = String(prefs.lastLaunchedVersion || '').replace(/^v/i, '');
+
+  // 2. CLI flag fallback (--post-update)
+  if (!detected && isPostUpdateArg) {
+    detected = {
+      fromVersion: prevLaunchedVer,
+      toVersion: currentVersion,
+      action: (prevLaunchedVer && compareSemver(currentVersion, prevLaunchedVer) < 0) ? 'rollback' : 'update',
+      timestamp: Date.now()
+    };
+  }
+
+  // 3. Version change compared to lastLaunchedVersion (handles upgrades from any prior version!)
+  if (!detected && prevLaunchedVer && prevLaunchedVer !== currentVersion) {
+    detected = {
+      fromVersion: prevLaunchedVer,
+      toVersion: currentVersion,
+      action: compareSemver(currentVersion, prevLaunchedVer) < 0 ? 'rollback' : 'update',
+      timestamp: Date.now()
+    };
+  }
+
+  // 4. Retroactive first-upgrade detection (upgrading from <= v1.2.10 which backed up right before relaunch)
+  if (!detected && !prevLaunchedVer) {
+    try {
+      const backupsDir = path.join(app.getPath('userData'), 'version_backups');
+      if (fs.existsSync(backupsDir)) {
+        const entries = fs.readdirSync(backupsDir, { withFileTypes: true });
+        let newestBackup = null;
+        const now = Date.now();
+        for (const ent of entries) {
+          if (!ent.isDirectory()) continue;
+          const ver = ent.name.replace(/^v/i, '');
+          if (!ver || ver === currentVersion) continue;
+          const mainFile = path.join(backupsDir, ent.name, 'main.js');
+          if (!fs.existsSync(mainFile)) continue;
+          const st = fs.statSync(mainFile);
+          if (now - st.mtimeMs < 180000) {
+            if (!newestBackup || st.mtimeMs > newestBackup.mtimeMs) {
+              newestBackup = { ver, mtimeMs: st.mtimeMs };
+            }
+          }
+        }
+        if (newestBackup) {
+          detected = {
+            fromVersion: newestBackup.ver,
+            toVersion: currentVersion,
+            action: compareSemver(currentVersion, newestBackup.ver) < 0 ? 'rollback' : 'update',
+            timestamp: Date.now()
+          };
+        }
+      }
+    } catch (err) {
+      debugLog('detectPostUpdateLaunch backup scan warning:', err);
+    }
+  }
+
+  writeAppPrefs({ lastLaunchedVersion: currentVersion });
+  pendingPostUpdateNotice = detected;
+  shouldForceForegroundOnLoad = !!detected;
+  if (detected) {
+    debugLog('Post-update launch detected! Forcing Editor foreground + Popup:', detected);
+  }
+  return detected;
+}
+
+function relaunchAfterUpdate(info) {
+  writePostUpdateNoticeMarker(info || {});
+  isQuitting = true;
+  stopWinScrollHelper();
+  try { app.releaseSingleInstanceLock(); } catch (_) { }
+  const cleanArgs = process.argv.slice(1).filter((a) => a !== '--hidden' && a !== '--post-update');
+  cleanArgs.push('--post-update');
+  debugLog('Relaunching SnapFlow after update with args:', cleanArgs);
+  app.relaunch({ args: cleanArgs });
+  app.exit(0);
+}
 
 // Snagit OneClick Floating Edge Widget Configuration ("แถบเมนูด่วน Quick Bar")
 const widgetConfigFile = path.join(app.getPath('userData'), 'widget_config.json');
@@ -646,25 +796,38 @@ function createWindow(initiallyHidden = false) {
   hardenWebContents(mainWindow.webContents);
   mainWindow.loadFile(path.join(__dirname, 'src', 'index.html'));
 
-function showMainWindowMaximized() {
+function showMainWindowMaximized(forceForeground = false) {
   if (!mainWindow || mainWindow.isDestroyed()) return;
   if (mainWindow.isMinimized()) mainWindow.restore();
   if (!mainWindow.isMaximized()) mainWindow.maximize();
+  if (forceForeground) {
+    try { mainWindow.setAlwaysOnTop(true); } catch (_) { }
+  }
   mainWindow.show();
   mainWindow.focus();
+  try { mainWindow.moveTop(); } catch (_) { }
+  if (forceForeground) {
+    setTimeout(() => {
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        try { mainWindow.setAlwaysOnTop(false); } catch (_) { }
+      }
+    }, 400);
+  }
 }
 
   mainWindow.once('ready-to-show', () => {
     debugLog('mainWindow ready-to-show event fired');
     if (!initiallyHidden) {
-      showMainWindowMaximized();
+      showMainWindowMaximized(shouldForceForegroundOnLoad);
     }
   });
 
   mainWindow.webContents.on('did-finish-load', () => {
     debugLog('mainWindow finished loading HTML');
     if (!initiallyHidden) {
-      showMainWindowMaximized();
+      const forceFg = shouldForceForegroundOnLoad;
+      shouldForceForegroundOnLoad = false;
+      showMainWindowMaximized(forceFg);
     }
   });
 
@@ -1333,6 +1496,7 @@ async function startDesktopSnipFlow(initialMode = 'all-in-one') {
     }
 
     closeAllSnipperWindows();
+    snipSessionDisplays = displays;
 
     // Create 1 dedicated BrowserWindow per monitor so Windows Per-Monitor DPI v2 gives
     // EVERY monitor its exact native DPI (100% / 125% / 150% / 200%) with 1:1 sharpness!
@@ -1522,7 +1686,9 @@ async function onAppReady() {
     }, 1500);
     createTray();
     registerGlobalShortcuts();
-    createWindow(isHiddenLaunch);
+    const postUpdate = detectPostUpdateLaunch();
+    const startHidden = isHiddenLaunch && !postUpdate;
+    createWindow(startHidden);
     createWidgetWindow();
     startMcpBridgeServer();
 
@@ -1645,6 +1811,108 @@ ipcMain.handle('start-desktop-snip', async (event, mode = 'all-in-one') => {
 
 ipcMain.handle('get-snip-data', (event) => {
   return snipDataBySenderId.get(event.sender.id) || null;
+});
+
+ipcMain.handle('start-cross-drag', () => {
+  stopCrossDragTimer();
+  const pt = screen.getCursorScreenPoint();
+  crossDragState.active = true;
+  crossDragState.startX = pt.x;
+  crossDragState.startY = pt.y;
+  crossDragState.curX = pt.x;
+  crossDragState.curY = pt.y;
+
+  const emitState = () => {
+    if (!crossDragState.active) return;
+    const cur = screen.getCursorScreenPoint();
+    if (cur.x === crossDragState.curX && cur.y === crossDragState.curY && crossDragState._emittedOnce) {
+      return;
+    }
+    crossDragState.curX = cur.x;
+    crossDragState.curY = cur.y;
+    crossDragState._emittedOnce = true;
+
+    const moved = Math.hypot(cur.x - crossDragState.startX, cur.y - crossDragState.startY) > 7;
+    const globalRect = {
+      x: Math.min(crossDragState.startX, cur.x),
+      y: Math.min(crossDragState.startY, cur.y),
+      w: Math.abs(cur.x - crossDragState.startX),
+      h: Math.abs(cur.y - crossDragState.startY)
+    };
+    broadcastCrossDrag({
+      active: true,
+      moved,
+      globalRect,
+      cursorX: cur.x,
+      cursorY: cur.y
+    });
+  };
+
+  crossDragState._emittedOnce = false;
+  emitState();
+  crossDragState.timer = setInterval(emitState, 16);
+  return { ok: true, startX: pt.x, startY: pt.y };
+});
+
+ipcMain.on('cancel-cross-drag', () => {
+  stopCrossDragTimer();
+  broadcastCrossDrag({ active: false });
+});
+
+ipcMain.handle('finish-cross-drag', () => {
+  const wasActive = crossDragState.active;
+  const startX = crossDragState.startX;
+  const startY = crossDragState.startY;
+  const cur = screen.getCursorScreenPoint();
+  stopCrossDragTimer();
+  broadcastCrossDrag({ active: false });
+
+  if (!wasActive) return { ok: false, moved: false };
+
+  const moved = Math.hypot(cur.x - startX, cur.y - startY) > 7;
+  const globalRect = {
+    x: Math.min(startX, cur.x),
+    y: Math.min(startY, cur.y),
+    w: Math.abs(cur.x - startX),
+    h: Math.abs(cur.y - startY)
+  };
+
+  if (!moved || globalRect.w < 10 || globalRect.h < 10) {
+    return { ok: true, moved: false, globalRect };
+  }
+
+  // Find every display touched by the dragged virtual rectangle
+  const touched = snipSessionDisplays.filter((d) => {
+    const b = d.bounds;
+    const ix1 = Math.max(globalRect.x, b.x);
+    const iy1 = Math.max(globalRect.y, b.y);
+    const ix2 = Math.min(globalRect.x + globalRect.w, b.x + b.width);
+    const iy2 = Math.min(globalRect.y + globalRect.h, b.y + b.height);
+    return (ix2 - ix1) >= 2 && (iy2 - iy1) >= 2;
+  });
+
+  if (touched.length <= 1) {
+    return {
+      ok: true,
+      moved: true,
+      spanning: false,
+      globalRect,
+      displayId: touched[0] ? touched[0].id : null
+    };
+  }
+
+  return {
+    ok: true,
+    moved: true,
+    spanning: true,
+    globalRect,
+    slices: touched.map((d) => ({
+      id: d.id,
+      bounds: d.bounds,
+      scale: d.scale || 1,
+      image: d.image
+    }))
+  };
 });
 
 ipcMain.handle('enter-live-scroll-mode', async (event, { centerX, centerY, isDip = false, mode }) => {
@@ -3149,8 +3417,15 @@ async function copyAllowlistedUpdateFiles(extractDir, targetDir) {
   }
 }
 
+ipcMain.handle('consume-post-update-notice', () => {
+  const notice = pendingPostUpdateNotice;
+  pendingPostUpdateNotice = null;
+  return notice;
+});
+
 ipcMain.handle('apply-app-update', async (event, payload) => {
   try {
+    const currentVerBeforeUpdate = String(readLocalVersionInfo().version || app.getVersion() || '1.0.0').replace(/^v/i, '');
     const opts = (typeof payload === 'string')
       ? { downloadUrl: payload }
       : (payload || {});
@@ -3159,6 +3434,7 @@ ipcMain.handle('apply-app-update', async (event, payload) => {
       throw new Error('รูปแบบหมายเลขเวอร์ชันไม่ถูกต้อง');
     }
     const targetVer = rawVer;
+    const updateAction = (targetVer && compareSemver(targetVer, currentVerBeforeUpdate) < 0) ? 'rollback' : 'update';
     const downloadUrl = opts.downloadUrl || '';
     const expectedSha256 = (opts.sha256 && /^[a-f0-9]{64}$/i.test(String(opts.sha256).trim()))
       ? String(opts.sha256).trim().toLowerCase()
@@ -3179,10 +3455,7 @@ ipcMain.handle('apply-app-update', async (event, payload) => {
     if (localBackupPath && fs.existsSync(path.join(localBackupPath, 'main.js')) && (opts.useLocalBackup || !downloadUrl)) {
       debugLog('Restoring SnapFlow from local version backup:', localBackupPath);
       await copyAllowlistedUpdateFiles(localBackupPath, __dirname);
-      isQuitting = true;
-      stopWinScrollHelper();
-      app.relaunch();
-      app.exit(0);
+      relaunchAfterUpdate({ fromVersion: currentVerBeforeUpdate, toVersion: targetVer, action: updateAction });
       return { success: true, restoredFromBackup: true };
     }
 
@@ -3202,10 +3475,7 @@ ipcMain.handle('apply-app-update', async (event, payload) => {
       if (localBackupPath && fs.existsSync(path.join(localBackupPath, 'main.js'))) {
         debugLog('Remote zip unavailable, falling back to local backup:', localBackupPath);
         await copyAllowlistedUpdateFiles(localBackupPath, __dirname);
-        isQuitting = true;
-        stopWinScrollHelper();
-        app.relaunch();
-        app.exit(0);
+        relaunchAfterUpdate({ fromVersion: currentVerBeforeUpdate, toVersion: targetVer, action: updateAction });
         return { success: true, restoredFromBackup: true };
       }
       throw new Error(`ดาวน์โหลดแพ็กเกจอัปเดตไม่สำเร็จ (HTTP ${resp.status})`);
@@ -3260,11 +3530,8 @@ ipcMain.handle('apply-app-update', async (event, payload) => {
     await fs.promises.unlink(zipPath).catch(() => {});
     await fs.promises.rm(extractDir, { recursive: true, force: true }).catch(() => {});
 
-    // Relaunch updated app seamlessly!
-    isQuitting = true;
-    stopWinScrollHelper();
-    app.relaunch();
-    app.exit(0);
+    // Relaunch updated app seamlessly & bring Editor + Popup to foreground!
+    relaunchAfterUpdate({ fromVersion: currentVerBeforeUpdate, toVersion: targetVer, action: updateAction });
     return { success: true };
   } catch (err) {
     debugLog('apply-app-update error:', err);

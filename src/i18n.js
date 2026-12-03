@@ -191,7 +191,13 @@
 
       // What's New Post-Update Popup
       'whatsNew.title': 'อัปเดตเวอร์ชันใหม่เรียบร้อย! 🎉',
+      'whatsNew.titleDone': 'อัปเดตเวอร์ชันเสร็จเรียบร้อย! 🎉',
+      'whatsNew.titleRollback': 'สลับเวอร์ชันเรียบร้อยแล้ว! ✅',
       'whatsNew.sub': 'นี่คือฟีเจอร์และการปรับปรุงใหม่ที่พร้อมให้คุณใช้งานในเวอร์ชันนี้',
+      'whatsNew.subDone': 'อัปเดตจาก v{from} เป็น v{to} สำเร็จแล้ว พร้อมใช้งานทันที',
+      'whatsNew.subRollback': 'สลับเวอร์ชันจาก v{from} ไปยัง v{to} เรียบร้อยแล้ว',
+      'whatsNew.toastDone': '✅ อัปเดต SnapFlow v{ver} เสร็จเรียบร้อยแล้ว!',
+      'whatsNew.toastRollback': '✅ สลับเป็น SnapFlow v{ver} เรียบร้อยแล้ว!',
       'whatsNew.allVersions': '📜 ประวัติเวอร์ชัน / ย้อนกลับ',
       'whatsNew.cta': '🚀 เริ่มใช้งานเลย!',
 
@@ -402,7 +408,13 @@
 
       // What's New Post-Update Popup
       'whatsNew.title': 'Updated to a New Version! 🎉',
+      'whatsNew.titleDone': 'Update Complete! 🎉',
+      'whatsNew.titleRollback': 'Version Switched Successfully! ✅',
       'whatsNew.sub': 'Here is everything new and improved in this SnapFlow release',
+      'whatsNew.subDone': 'SnapFlow updated from v{from} to v{to} and is ready to use',
+      'whatsNew.subRollback': 'Switched from v{from} to v{to} successfully',
+      'whatsNew.toastDone': '✅ SnapFlow updated to v{ver}!',
+      'whatsNew.toastRollback': '✅ Switched to SnapFlow v{ver}!',
       'whatsNew.allVersions': '📜 Version History / Rollback',
       'whatsNew.cta': '🚀 Start Using Now!',
 
