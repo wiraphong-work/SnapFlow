@@ -683,9 +683,19 @@
     let panoPollTimer = null;
     let hudInteractiveState = false;
 
+    let cssWidth = window.innerWidth;
+    let cssHeight = window.innerHeight;
+    let isPointerInside = false;
+
     function resizeCanvas() {
-      canvas.width = window.innerWidth;
-      canvas.height = window.innerHeight;
+      const dpr = window.devicePixelRatio || 1;
+      cssWidth = Math.max(1, window.innerWidth);
+      cssHeight = Math.max(1, window.innerHeight);
+      canvas.width = Math.round(cssWidth * dpr);
+      canvas.height = Math.round(cssHeight * dpr);
+      canvas.style.width = `${cssWidth}px`;
+      canvas.style.height = `${cssHeight}px`;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       positionOverlaysOnActiveDisplay();
       render();
     }
@@ -722,22 +732,23 @@
     let hoveredAutoRegion = null;
     let activeDisplayBounds = null;
     let activeLiveDisplay = null;
+    let isActiveDisplay = true;
     let dragHasMoved = false;
 
     function dipRectToCanvas(r) {
-      const rx = canvas.width / Math.max(1, screenBounds.width);
-      const ry = canvas.height / Math.max(1, screenBounds.height);
+      const rx = cssWidth / Math.max(1, screenBounds.width);
+      const ry = cssHeight / Math.max(1, screenBounds.height);
       const x = Math.max(0, Math.round((r.x - screenBounds.x) * rx));
       const y = Math.max(0, Math.round((r.y - screenBounds.y) * ry));
-      const w = Math.max(1, Math.min(canvas.width - x, Math.round(r.width * rx)));
-      const h = Math.max(1, Math.min(canvas.height - y, Math.round(r.height * ry)));
+      const w = Math.max(1, Math.min(cssWidth - x, Math.round(r.width * rx)));
+      const h = Math.max(1, Math.min(cssHeight - y, Math.round(r.height * ry)));
       return { x, y, w, h };
     }
 
     function findAutoDetectedRegion(canvasX, canvasY, preferWholeWindow = false) {
-      if (!screenBounds || canvas.width <= 0 || canvas.height <= 0) return null;
-      const dipX = screenBounds.x + (canvasX / canvas.width) * screenBounds.width;
-      const dipY = screenBounds.y + (canvasY / canvas.height) * screenBounds.height;
+      if (!screenBounds || cssWidth <= 0 || cssHeight <= 0) return null;
+      const dipX = screenBounds.x + (canvasX / cssWidth) * screenBounds.width;
+      const dipY = screenBounds.y + (canvasY / cssHeight) * screenBounds.height;
 
       // 1. Walk visible windows in exact Z-order (front-most first!)
       for (const win of autoRegions) {
@@ -800,31 +811,10 @@
       }
     }
 
-    async function buildVirtualDesktopImage(displays, vBounds) {
-      const maxScale = Math.max(1, ...displays.map((d) => d.scale || 1));
-      const capScale = Math.min(maxScale, 7680 / Math.max(1, vBounds.width));
-      const compCanvas = document.createElement('canvas');
-      compCanvas.width = Math.max(1, Math.round(vBounds.width * capScale));
-      compCanvas.height = Math.max(1, Math.round(vBounds.height * capScale));
-      const compCtx = compCanvas.getContext('2d');
-      compCtx.fillStyle = '#0F172A';
-      compCtx.fillRect(0, 0, compCanvas.width, compCanvas.height);
-
-      await Promise.all(displays.map((d) => new Promise((resolve) => {
-        const im = new Image();
-        im.onload = () => {
-          const dx = Math.round((d.bounds.x - vBounds.x) * capScale);
-          const dy = Math.round((d.bounds.y - vBounds.y) * capScale);
-          const dw = Math.round(d.bounds.width * capScale);
-          const dh = Math.round(d.bounds.height * capScale);
-          compCtx.drawImage(im, 0, 0, im.naturalWidth, im.naturalHeight, dx, dy, dw, dh);
-          resolve();
-        };
-        im.onerror = () => resolve();
-        im.src = d.image;
-      })));
-
-      return compCanvas;
+    function setIdleUiVisible(visible) {
+      if (uiState !== 'idle') return;
+      if (banner) banner.style.display = visible ? 'flex' : 'none';
+      if (fsArrowsWrap) fsArrowsWrap.style.display = visible ? 'block' : 'none';
     }
 
     async function init() {
@@ -841,45 +831,40 @@
         const snipData = await window.snagitAPI.getSnipData();
         if (snipData && ((snipData.displays && snipData.displays.length > 0) || (snipData.image && snipData.image.length > 50))) {
           scaleFactor = snipData.scale || 1;
-          screenBounds = snipData.bounds || { x: 0, y: 0, width: window.innerWidth, height: window.innerHeight };
+          screenBounds = snipData.bounds || { x: 0, y: 0, width: cssWidth, height: cssHeight };
           activeDisplayBounds = snipData.activeBounds || screenBounds;
           displaysList = Array.isArray(snipData.displays) ? snipData.displays : [];
           autoRegions = Array.isArray(snipData.regions) ? snipData.regions : [];
+          isActiveDisplay = snipData.isActiveDisplay !== false;
+          isPointerInside = isActiveDisplay;
           sourceId = snipData.sourceId || null;
           initialMode = snipData.initialMode || 'all-in-one';
 
           applyInitialModeHints();
           positionOverlaysOnActiveDisplay();
+          setIdleUiVisible(isActiveDisplay);
 
           const onReady = () => {
             imgLoaded = true;
             render();
-            // When user explicitly selected "แคปเลื่อนลงอัตโนมัติ (↓)" or "แคปเลื่อนขวาอัตโนมัติ (→)",
-            // start auto-scrolling full-screen IMMEDIATELY without making them click again!
-            if (initialMode === 'scroll-down') {
-              setTimeout(() => startLiveCaptureMode('vertical', true), 80);
-            } else if (initialMode === 'scroll-right') {
-              setTimeout(() => startLiveCaptureMode('horizontal', true), 80);
+            // Auto-start scrolling ONLY on the active monitor under the cursor!
+            if (isActiveDisplay) {
+              if (initialMode === 'scroll-down') {
+                setTimeout(() => startLiveCaptureMode('vertical', true), 60);
+              } else if (initialMode === 'scroll-right') {
+                setTimeout(() => startLiveCaptureMode('horizontal', true), 60);
+              }
             }
           };
 
-          if (displaysList.length > 1) {
-            try {
-              fullImg = await buildVirtualDesktopImage(displaysList, screenBounds);
-              onReady();
-            } catch (err) {
-              console.error('Virtual desktop composite error:', err);
-              cancelSnip();
-            }
-          } else {
-            fullImg.onload = onReady;
-            fullImg.onerror = () => cancelSnip();
-            fullImg.src = (displaysList[0] && displaysList[0].image) || snipData.image;
+          // Each display window renders its OWN 1:1 native resolution capture directly (zero upscaling, instant!)
+          fullImg.onload = onReady;
+          fullImg.onerror = () => cancelSnip();
+          fullImg.src = (displaysList[0] && displaysList[0].image) || snipData.image;
 
-            setTimeout(() => {
-              if (!imgLoaded) cancelSnip();
-            }, 2500);
-          }
+          setTimeout(() => {
+            if (!imgLoaded) cancelSnip();
+          }, 2500);
         } else {
           cancelSnip();
         }
@@ -943,8 +928,8 @@
     }
 
     function render() {
-      const w = canvas.width;
-      const h = canvas.height;
+      const w = cssWidth;
+      const h = cssHeight;
       ctx.clearRect(0, 0, w, h);
 
       // In live scrolling / panoramic mode: NO frozen image, NO dark veil inside selection!
@@ -1083,18 +1068,20 @@
           ctx.restore();
         }
 
-        // Hover crosshairs
-        ctx.save();
-        ctx.strokeStyle = 'rgba(255, 179, 0, 0.72)';
-        ctx.lineWidth = 1;
-        ctx.setLineDash([4, 4]);
-        ctx.beginPath();
-        ctx.moveTo(0, currentY);
-        ctx.lineTo(w, currentY);
-        ctx.moveTo(currentX, 0);
-        ctx.lineTo(currentX, h);
-        ctx.stroke();
-        ctx.restore();
+        // Hover crosshairs (only on the display where the mouse cursor currently sits!)
+        if (isPointerInside) {
+          ctx.save();
+          ctx.strokeStyle = 'rgba(255, 179, 0, 0.72)';
+          ctx.lineWidth = 1;
+          ctx.setLineDash([4, 4]);
+          ctx.beginPath();
+          ctx.moveTo(0, currentY);
+          ctx.lineTo(w, currentY);
+          ctx.moveTo(currentX, 0);
+          ctx.lineTo(currentX, h);
+          ctx.stroke();
+          ctx.restore();
+        }
       }
     }
 
@@ -1117,8 +1104,8 @@
       const zoomSize = 24;
       const srcW = fullImg.naturalWidth || fullImg.width;
       const srcH = fullImg.naturalHeight || fullImg.height;
-      const normX = (x / canvas.width) * srcW;
-      const normY = (y / canvas.height) * srcH;
+      const normX = (x / cssWidth) * srcW;
+      const normY = (y / cssHeight) * srcH;
 
       magCtx.clearRect(0, 0, 120, 120);
       magCtx.imageSmoothingEnabled = false;
@@ -1131,10 +1118,10 @@
       const srcW = fullImg.naturalWidth || fullImg.width;
       const srcH = fullImg.naturalHeight || fullImg.height;
 
-      const cropSrcX = Math.max(0, Math.round((selRect.x / canvas.width) * srcW));
-      const cropSrcY = Math.max(0, Math.round((selRect.y / canvas.height) * srcH));
-      const cropSrcW = Math.max(1, Math.min(srcW - cropSrcX, Math.round((selRect.w / canvas.width) * srcW)));
-      const cropSrcH = Math.max(1, Math.min(srcH - cropSrcY, Math.round((selRect.h / canvas.height) * srcH)));
+      const cropSrcX = Math.max(0, Math.round((selRect.x / cssWidth) * srcW));
+      const cropSrcY = Math.max(0, Math.round((selRect.y / cssHeight) * srcH));
+      const cropSrcW = Math.max(1, Math.min(srcW - cropSrcX, Math.round((selRect.w / cssWidth) * srcW)));
+      const cropSrcH = Math.max(1, Math.min(srcH - cropSrcY, Math.round((selRect.h / cssHeight) * srcH)));
 
       const cropCanvas = document.createElement('canvas');
       cropCanvas.width = cropSrcW;
@@ -1155,8 +1142,8 @@
       const vh = liveVideo.videoHeight;
 
       const dispBounds = (activeLiveDisplay && activeLiveDisplay.bounds) || activeDisplayBounds || screenBounds;
-      const dipScaleX = screenBounds.width / Math.max(1, canvas.width);
-      const dipScaleY = screenBounds.height / Math.max(1, canvas.height);
+      const dipScaleX = screenBounds.width / Math.max(1, cssWidth);
+      const dipScaleY = screenBounds.height / Math.max(1, cssHeight);
       const selDipX = screenBounds.x + selRect.x * dipScaleX;
       const selDipY = screenBounds.y + selRect.y * dipScaleY;
       const selDipW = selRect.w * dipScaleX;
@@ -1248,8 +1235,8 @@
 
       if (useFullScreen) {
         const ab = activeDisplayBounds || screenBounds;
-        const rx = canvas.width / Math.max(1, screenBounds.width);
-        const ry = canvas.height / Math.max(1, screenBounds.height);
+        const rx = cssWidth / Math.max(1, screenBounds.width);
+        const ry = cssHeight / Math.max(1, screenBounds.height);
         selRect = {
           x: Math.max(0, Math.round((ab.x - screenBounds.x) * rx)),
           y: Math.max(0, Math.round((ab.y - screenBounds.y) * ry)),
@@ -1279,8 +1266,8 @@
       hudStatusMsg.textContent = 'กำลังเชื่อมต่อสตรีมหน้าจอความละเอียดสูง...';
 
       // Determine which monitor contains the selection center (DIP-accurate across mixed-DPI monitors!)
-      const dipScaleX = screenBounds.width / Math.max(1, canvas.width);
-      const dipScaleY = screenBounds.height / Math.max(1, canvas.height);
+      const dipScaleX = screenBounds.width / Math.max(1, cssWidth);
+      const dipScaleY = screenBounds.height / Math.max(1, cssHeight);
       const centerDipX = screenBounds.x + (selRect.x + selRect.w / 2) * dipScaleX;
       const centerDipY = screenBounds.y + (selRect.y + selRect.h / 2) * dipScaleY;
       activeLiveDisplay = displaysList.find((d) =>
@@ -1610,12 +1597,26 @@
           render();
         }
       } else if (uiState === 'idle') {
+        if (!isPointerInside) {
+          isPointerInside = true;
+          setIdleUiVisible(true);
+        }
         if (isEventOnOverlayControls(e)) {
           hoveredAutoRegion = null;
         } else {
           hoveredAutoRegion = findAutoDetectedRegion(currentX, currentY, e.shiftKey);
         }
         updateMagnifier(currentX, currentY);
+        render();
+      }
+    });
+
+    document.addEventListener('mouseleave', () => {
+      if (uiState === 'idle') {
+        isPointerInside = false;
+        hoveredAutoRegion = null;
+        magnifier.style.display = 'none';
+        setIdleUiVisible(false);
         render();
       }
     });

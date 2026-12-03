@@ -103,14 +103,43 @@ process.on('unhandledRejection', (reason) => {
 });
 
 let mainWindow = null;
-let snipperWindow = null;
+const snipperWindows = new Map(); // displayId -> BrowserWindow
+const snipDataBySenderId = new Map(); // webContents.id -> per-display snipData
+let activeLiveSnipWin = null;
+let isClosingSnippers = false;
 let widgetWindow = null;
 let recorderHudWindow = null;
-let currentSnipData = null;
 let tray = null;
 let isQuitting = false;
 let isLiveScrollActive = false;
 let wasMainVisibleBeforeSnip = false;
+
+function hasActiveSnipper() {
+  for (const win of snipperWindows.values()) {
+    if (win && !win.isDestroyed()) return true;
+  }
+  return false;
+}
+
+function closeAllSnipperWindows(exceptWin = null) {
+  isClosingSnippers = true;
+  try {
+    for (const [dispId, win] of Array.from(snipperWindows.entries())) {
+      if (exceptWin && win === exceptWin) continue;
+      if (win && !win.isDestroyed()) {
+        try { snipDataBySenderId.delete(win.webContents.id); } catch (_) { }
+        try { win.destroy(); } catch (_) { }
+      }
+      snipperWindows.delete(dispId);
+    }
+    if (!exceptWin) {
+      snipDataBySenderId.clear();
+      activeLiveSnipWin = null;
+    }
+  } finally {
+    isClosingSnippers = false;
+  }
+}
 const isHiddenLaunch = process.argv.includes('--hidden');
 
 // Snagit OneClick Floating Edge Widget Configuration ("แถบเมนูด่วน Quick Bar")
@@ -199,6 +228,7 @@ public class WinScroll {
   [DllImport("user32.dll")] public static extern bool EnumChildWindows(IntPtr hWndParent, EnumWinProc lpEnumFunc, IntPtr lParam);
   [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr hWnd);
   [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr hWnd);
+  [DllImport("user32.dll")] public static extern bool IsHungAppWindow(IntPtr hWnd);
   [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId);
   [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr hWnd, out RECT lpRect);
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetWindowText(IntPtr hWnd, StringBuilder lpString, int nMaxCount);
@@ -218,8 +248,8 @@ public class WinScroll {
     bool firstWin = true;
     int winCount = 0;
     EnumWindows((hWnd, lParam) => {
-      if (winCount >= 28) return false;
-      if (!IsWindowVisible(hWnd) || IsIconic(hWnd)) return true;
+      if (winCount >= 20) return false;
+      if (!IsWindowVisible(hWnd) || IsIconic(hWnd) || IsHungAppWindow(hWnd)) return true;
       uint pid = 0;
       GetWindowThreadProcessId(hWnd, out pid);
       if (pid == (uint)excludePid) return true;
@@ -256,12 +286,12 @@ public class WinScroll {
         .Append(",\\\"y\\\":").Append(rc.Top).Append(",\\\"w\\\":").Append(w).Append(",\\\"h\\\":").Append(h)
         .Append(",\\\"c\\\":[");
 
-      // Collect visible sub-panes/panels inside the top 12 windows
+      // Collect visible sub-panes/panels inside the top 8 windows (fast < 5ms)
       bool firstChild = true;
       int childCount = 0;
-      if (winCount <= 12 && cls != "Shell_TrayWnd") {
+      if (winCount <= 8 && cls != "Shell_TrayWnd") {
         EnumChildWindows(hWnd, (ch, lp) => {
-          if (childCount >= 35) return false;
+          if (childCount >= 20) return false;
           if (!IsWindowVisible(ch)) return true;
           RECT crc;
           if (!GetWindowRect(ch, out crc)) return true;
@@ -767,7 +797,7 @@ function createWidgetWindow() {
   widgetWindow.loadFile(path.join(__dirname, 'src', 'widget.html'));
 
   widgetWindow.once('ready-to-show', () => {
-    if (widgetWindow && !widgetWindow.isDestroyed() && readWidgetConfig().enabled && !snipperWindow) {
+    if (widgetWindow && !widgetWindow.isDestroyed() && readWidgetConfig().enabled && !hasActiveSnipper()) {
       const c = readWidgetConfig();
       const boundsWithAnchor = computeWidgetWindowBounds(c);
       widgetWindow.setBounds({ x: boundsWithAnchor.x, y: boundsWithAnchor.y, width: boundsWithAnchor.width, height: boundsWithAnchor.height });
@@ -1171,7 +1201,12 @@ async function captureAllDisplaysSnapshot() {
 
 async function getAutoDetectWindowRegions(virtualBounds) {
   try {
-    const res = await execWinScrollCommand(`WINDOWS ${process.pid}`, 900);
+    // Never stall Ctrl+Q waiting for cold C# compile: warm up in background and skip if not ready yet!
+    if (!scrollHelperReady) {
+      ensureWinScrollHelper().catch(() => {});
+      return [];
+    }
+    const res = await execWinScrollCommand(`WINDOWS ${process.pid}`, 180);
     if (!res || typeof res !== 'object' || !res.data) return [];
     const rawList = JSON.parse(res.data);
     if (!Array.isArray(rawList)) return [];
@@ -1228,29 +1263,63 @@ async function getAutoDetectWindowRegions(virtualBounds) {
   }
 }
 
+function filterRegionsForDisplay(regions, dispBounds) {
+  if (!Array.isArray(regions) || !dispBounds) return [];
+  const clamp = (r) => {
+    const left = Math.max(dispBounds.x, r.x);
+    const top = Math.max(dispBounds.y, r.y);
+    const right = Math.min(dispBounds.x + dispBounds.width, r.x + r.width);
+    const bottom = Math.min(dispBounds.y + dispBounds.height, r.y + r.height);
+    const width = right - left;
+    const height = bottom - top;
+    if (width < 40 || height < 24) return null;
+    return { x: left, y: top, width, height };
+  };
+  const out = [];
+  for (const win of regions) {
+    const wClamped = clamp(win);
+    if (!wClamped) continue;
+    const children = [];
+    if (Array.isArray(win.children)) {
+      for (const ch of win.children) {
+        const cClamped = clamp(ch);
+        if (cClamped) children.push(cClamped);
+      }
+    }
+    out.push({ title: win.title || '', ...wClamped, children });
+  }
+  return out;
+}
+
 async function startDesktopSnipFlow(initialMode = 'all-in-one') {
   try {
+    const t0 = Date.now();
     wasMainVisibleBeforeSnip = !!(mainWindow && mainWindow.isVisible());
+    let hidSomething = false;
     if (widgetWindow && !widgetWindow.isDestroyed() && widgetWindow.isVisible()) {
       widgetWindow.hide();
+      hidSomething = true;
     }
     if (mainWindow && mainWindow.isVisible()) {
       mainWindow.hide();
+      hidSomething = true;
     }
-    await new Promise((r) => setTimeout(r, 220));
+    // Fast settle delay: 130ms if Editor was visible, only 30ms if already hidden!
+    if (hidSomething) {
+      await new Promise((r) => setTimeout(r, wasMainVisibleBeforeSnip ? 130 : 30));
+    }
 
     // Capture ALL monitors AND enumerate visible window/panel regions in parallel!
-    const [{ virtualBounds, activeDisplay, displays }, autoRegions] = await Promise.all([
+    const allD = screen.getAllDisplays();
+    const minX = Math.min(...allD.map((d) => d.bounds.x));
+    const minY = Math.min(...allD.map((d) => d.bounds.y));
+    const maxX = Math.max(...allD.map((d) => d.bounds.x + d.bounds.width));
+    const maxY = Math.max(...allD.map((d) => d.bounds.y + d.bounds.height));
+    const vBoundsPre = { x: minX, y: minY, width: maxX - minX, height: maxY - minY };
+
+    const [{ displays }, autoRegions] = await Promise.all([
       captureAllDisplaysSnapshot(),
-      (async () => {
-        await ensureWinScrollHelper().catch(() => false);
-        const allD = screen.getAllDisplays();
-        const minX = Math.min(...allD.map((d) => d.bounds.x));
-        const minY = Math.min(...allD.map((d) => d.bounds.y));
-        const maxX = Math.max(...allD.map((d) => d.bounds.x + d.bounds.width));
-        const maxY = Math.max(...allD.map((d) => d.bounds.y + d.bounds.height));
-        return await getAutoDetectWindowRegions({ x: minX, y: minY, width: maxX - minX, height: maxY - minY });
-      })()
+      getAutoDetectWindowRegions(vBoundsPre)
     ]);
 
     if (!displays || displays.length === 0) {
@@ -1263,80 +1332,93 @@ async function startDesktopSnipFlow(initialMode = 'all-in-one') {
       return;
     }
 
-    const activeEntry = displays.find((d) => d.isActive) || displays[0];
-    currentSnipData = {
-      image: activeEntry.image,
-      sourceId: activeEntry.sourceId,
-      bounds: virtualBounds,
-      activeBounds: activeDisplay.bounds,
-      scale: activeEntry.scale || 1,
-      displays,
-      regions: autoRegions || [],
-      initialMode: initialMode || 'all-in-one'
-    };
+    closeAllSnipperWindows();
 
-    if (snipperWindow) {
-      snipperWindow.destroy();
-      snipperWindow = null;
+    // Create 1 dedicated BrowserWindow per monitor so Windows Per-Monitor DPI v2 gives
+    // EVERY monitor its exact native DPI (100% / 125% / 150% / 200%) with 1:1 sharpness!
+    for (const disp of displays) {
+      const dispRegions = filterRegionsForDisplay(autoRegions, disp.bounds);
+
+      const win = new BrowserWindow({
+        x: disp.bounds.x,
+        y: disp.bounds.y,
+        width: disp.bounds.width,
+        height: disp.bounds.height,
+        frame: false,
+        thickFrame: false,
+        transparent: true,
+        alwaysOnTop: true,
+        fullscreen: false,
+        skipTaskbar: true,
+        resizable: true,
+        maximizable: false,
+        minimizable: false,
+        movable: false,
+        hasShadow: false,
+        enableLargerThanScreen: true,
+        show: false,
+        webPreferences: {
+          preload: path.join(__dirname, 'preload.js'),
+          contextIsolation: true,
+          nodeIntegration: false,
+          sandbox: true
+        }
+      });
+
+      hardenWebContents(win.webContents);
+
+      snipDataBySenderId.set(win.webContents.id, {
+        image: disp.image,
+        sourceId: disp.sourceId,
+        bounds: disp.bounds,
+        activeBounds: disp.bounds,
+        scale: disp.scale || 1,
+        displays: [disp],
+        regions: dispRegions,
+        isActiveDisplay: !!disp.isActive,
+        initialMode: initialMode || 'all-in-one'
+      });
+
+      snipperWindows.set(disp.id, win);
+
+      const enforceDisplayBounds = () => {
+        if (!win || win.isDestroyed()) return;
+        try {
+          win.setBounds(disp.bounds);
+          win.setAlwaysOnTop(true, 'screen-saver');
+        } catch (_) { }
+      };
+
+      enforceDisplayBounds();
+      win.loadFile(path.join(__dirname, 'src', 'snipper.html'));
+
+      win.once('ready-to-show', () => {
+        if (!win || win.isDestroyed()) return;
+        enforceDisplayBounds();
+        if (disp.isActive) {
+          win.show();
+          win.focus();
+        } else {
+          win.showInactive();
+        }
+        // Re-apply bounds right after show() to guarantee Windows mixed-DPI DWM alignment
+        setTimeout(enforceDisplayBounds, 40);
+      });
+
+      win.on('closed', () => {
+        snipperWindows.delete(disp.id);
+        try { snipDataBySenderId.delete(win.webContents.id); } catch (_) { }
+        if (activeLiveSnipWin === win) activeLiveSnipWin = null;
+        if (!isClosingSnippers && !hasActiveSnipper()) {
+          restoreOverlayStateAfterSnip();
+        }
+      });
     }
 
-    // Span the entire virtual desktop across all monitors seamlessly!
-    // NOTE: resizable MUST be true during creation on Windows, otherwise Win32 clamps width/height to 1 monitor!
-    snipperWindow = new BrowserWindow({
-      x: virtualBounds.x,
-      y: virtualBounds.y,
-      width: virtualBounds.width,
-      height: virtualBounds.height,
-      frame: false,
-      thickFrame: false,
-      transparent: true,
-      alwaysOnTop: true,
-      fullscreen: false,
-      skipTaskbar: true,
-      resizable: true,
-      maximizable: false,
-      minimizable: false,
-      movable: false,
-      hasShadow: false,
-      enableLargerThanScreen: true,
-      show: false,
-      webPreferences: {
-        preload: path.join(__dirname, 'preload.js'),
-        contextIsolation: true,
-        nodeIntegration: false,
-        sandbox: true
-      }
-    });
-
-    hardenWebContents(snipperWindow.webContents);
-
-    const enforceVirtualBounds = () => {
-      if (!snipperWindow || snipperWindow.isDestroyed()) return;
-      try {
-        snipperWindow.setBounds(virtualBounds);
-        snipperWindow.setAlwaysOnTop(true, 'screen-saver');
-      } catch (_) { }
-    };
-
-    enforceVirtualBounds();
-
-    snipperWindow.loadFile(path.join(__dirname, 'src', 'snipper.html'));
-    snipperWindow.once('ready-to-show', () => {
-      if (snipperWindow && !snipperWindow.isDestroyed()) {
-        enforceVirtualBounds();
-        snipperWindow.show();
-        snipperWindow.focus();
-        // Re-apply bounds right after show() to defeat Windows mixed-DPI DWM clamping
-        setTimeout(enforceVirtualBounds, 40);
-      }
-    });
-
-    snipperWindow.on('closed', () => {
-      snipperWindow = null;
-      restoreOverlayStateAfterSnip();
-    });
+    debugLog('Per-display snippers opened in', (Date.now() - t0) + 'ms', 'count:', displays.length);
   } catch (err) {
     console.error('Error starting desktop snip flow:', err);
+    closeAllSnipperWindows();
     restoreOverlayStateAfterSnip();
     if (mainWindow && wasMainVisibleBeforeSnip) mainWindow.show();
   }
@@ -1561,20 +1643,26 @@ ipcMain.handle('start-desktop-snip', async (event, mode = 'all-in-one') => {
   return { success: true };
 });
 
-ipcMain.handle('get-snip-data', () => {
-  return currentSnipData;
+ipcMain.handle('get-snip-data', (event) => {
+  return snipDataBySenderId.get(event.sender.id) || null;
 });
 
 ipcMain.handle('enter-live-scroll-mode', async (event, { centerX, centerY, isDip = false, mode }) => {
   try {
     isLiveScrollActive = true;
-    if (snipperWindow && !snipperWindow.isDestroyed()) {
+    const senderWin = BrowserWindow.fromWebContents(event.sender);
+    activeLiveSnipWin = senderWin || null;
+
+    // Close overlay windows on all OTHER displays so only the scrolling monitor keeps its HUD!
+    closeAllSnipperWindows(activeLiveSnipWin);
+
+    if (activeLiveSnipWin && !activeLiveSnipWin.isDestroyed()) {
       // Exclude overlay border & live HUD from captured desktop frames (Windows DWM WDA_EXCLUDEFROMCAPTURE)
-      snipperWindow.setContentProtection(true);
-      snipperWindow.setAlwaysOnTop(true, 'screen-saver');
+      activeLiveSnipWin.setContentProtection(true);
+      activeLiveSnipWin.setAlwaysOnTop(true, 'screen-saver');
       // Pass mouse wheel, clicks & drags directly through to target app underneath!
-      snipperWindow.setIgnoreMouseEvents(true, { forward: true });
-      snipperWindow.blur();
+      activeLiveSnipWin.setIgnoreMouseEvents(true, { forward: true });
+      activeLiveSnipWin.blur();
     }
 
     // Focus target window under selection center using exact Windows physical coordinates (mixed-DPI safe!)
@@ -1591,16 +1679,16 @@ ipcMain.handle('enter-live-scroll-mode', async (event, { centerX, centerY, isDip
       await execWinScrollCommand(`FOCUS ${physX} ${physY}`);
     }
 
-    // Register temporary Escape & Enter global hotkeys while snipperWindow is click-through
+    // Register temporary Escape & Enter global hotkeys while live snipper is click-through
     try {
       globalShortcut.register('Escape', () => {
-        if (snipperWindow && !snipperWindow.isDestroyed()) {
-          snipperWindow.webContents.send('live-scroll-command', 'cancel');
+        if (activeLiveSnipWin && !activeLiveSnipWin.isDestroyed()) {
+          activeLiveSnipWin.webContents.send('live-scroll-command', 'cancel');
         }
       });
       globalShortcut.register('Return', () => {
-        if (snipperWindow && !snipperWindow.isDestroyed()) {
-          snipperWindow.webContents.send('live-scroll-command', 'finish');
+        if (activeLiveSnipWin && !activeLiveSnipWin.isDestroyed()) {
+          activeLiveSnipWin.webContents.send('live-scroll-command', 'finish');
         }
       });
     } catch (_) { }
@@ -1613,12 +1701,13 @@ ipcMain.handle('enter-live-scroll-mode', async (event, { centerX, centerY, isDip
 });
 
 ipcMain.handle('set-snipper-mouse-ignore', (event, ignore) => {
-  if (snipperWindow && !snipperWindow.isDestroyed()) {
+  const win = BrowserWindow.fromWebContents(event.sender) || activeLiveSnipWin;
+  if (win && !win.isDestroyed()) {
     try {
       if (ignore) {
-        snipperWindow.setIgnoreMouseEvents(true, { forward: true });
+        win.setIgnoreMouseEvents(true, { forward: true });
       } else {
-        snipperWindow.setIgnoreMouseEvents(false);
+        win.setIgnoreMouseEvents(false);
       }
     } catch (_) { }
   }
@@ -1678,11 +1767,7 @@ ipcMain.handle('send-scroll-step', async (event, { x, y, direction, strategy = 0
 });
 
 ipcMain.handle('finish-snip', async (event, croppedDataUrl) => {
-  if (snipperWindow) {
-    snipperWindow.close();
-    snipperWindow = null;
-  }
-  currentSnipData = null;
+  closeAllSnipperWindows();
   restoreOverlayStateAfterSnip();
 
   if (croppedDataUrl) {
@@ -1706,11 +1791,7 @@ ipcMain.handle('finish-snip', async (event, croppedDataUrl) => {
 });
 
 ipcMain.handle('cancel-snip', () => {
-  if (snipperWindow) {
-    snipperWindow.close();
-    snipperWindow = null;
-  }
-  currentSnipData = null;
+  closeAllSnipperWindows();
   restoreOverlayStateAfterSnip();
 
   if (mainWindow && wasMainVisibleBeforeSnip) {

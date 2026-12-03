@@ -2871,6 +2871,11 @@ class SnagitApp {
             statusBanner.textContent = isEn
               ? `🟢 Built-in MCP Ready (127.0.0.1:${info.bridgePort}) • Zero Node.js required`
               : `🟢 MCP ในตัวพร้อมใช้งาน (127.0.0.1:${info.bridgePort}) • ไม่ต้องลง Node.js เพิ่ม`;
+          } else if (!info.serverExists) {
+            statusBanner.classList.add('offline');
+            statusBanner.innerHTML = isEn
+              ? '⚠️ Built-in MCP files missing (after upgrading from ≤v1.2.6) — click <strong>🔄 Updates</strong> to re-apply latest version.'
+              : '⚠️ ไม่พบไฟล์ MCP ในโฟลเดอร์แอป (เกิดจากการอัปเดตข้ามมาจาก ≤v1.2.6) — กดปุ่ม <strong>🔄 อัปเดต</strong> เพื่อติดตั้งเวอร์ชันล่าสุดซ้ำ 1 ครั้งเพื่อซ่อมไฟล์ให้ครบครับ';
           } else {
             statusBanner.classList.add('offline');
             statusBanner.textContent = isEn
