@@ -1,0 +1,415 @@
+<!DOCTYPE html>
+<html lang="th" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SnapFlow — Screen Capture, Smart Annotator & Built-in AI MCP for Windows</title>
+  <meta name="description" content="Download SnapFlow for Windows — Fast screen capture with smart auto-detect, Mixed-DPI multi-monitor drag capture, scrolling capture, smart annotator, and built-in AI/MCP server. Free & portable." />
+  <meta property="og:title" content="SnapFlow — Next-Gen Screen Capture & Built-in AI MCP" />
+  <meta property="og:description" content="Capture, annotate, scroll-stitch, pin to screen, and connect AI via built-in MCP. Free portable download for Windows 64-bit." />
+  <meta property="og:type" content="website" />
+  <meta property="og:image" content="./icon.png" />
+  <link rel="icon" type="image/png" href="./icon.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600&family=Noto+Sans+Thai:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
+  <script>
+    (function () {
+      try {
+        var savedTheme = localStorage.getItem('snapflow_web_theme');
+        var theme = savedTheme || (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+        document.documentElement.setAttribute('data-theme', theme);
+        var savedLang = localStorage.getItem('snapflow_web_lang');
+        if (savedLang === 'en' || savedLang === 'th') {
+          document.documentElement.setAttribute('lang', savedLang);
+        }
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <!-- Ambient Background Glow -->
+  <div class="bg-mesh" aria-hidden="true">
+    <div class="mesh-orb orb-1"></div>
+    <div class="mesh-orb orb-2"></div>
+    <div class="mesh-grid"></div>
+  </div>
+
+  <!-- Top Navigation -->
+  <header class="navbar" id="top">
+    <div class="container nav-inner">
+      <a href="#top" class="brand" aria-label="SnapFlow Home">
+        <img src="./icon.png" alt="SnapFlow Logo" class="brand-logo" width="36" height="36" />
+        <div class="brand-text">
+          <span class="brand-name">SnapFlow</span>
+          <span class="brand-tag" id="nav-version-pill">v1.2.12</span>
+        </div>
+      </a>
+
+      <nav class="nav-links" aria-label="Primary">
+        <a href="#features" data-i18n="nav.features">ฟีเจอร์เด่น</a>
+        <a href="#downloads" data-i18n="nav.versions">ทุกเวอร์ชัน</a>
+        <a href="#quickstart" data-i18n="nav.quickstart">วิธีใช้งาน</a>
+        <a href="#faq" data-i18n="nav.faq">คำถามที่พบบ่อย</a>
+      </nav>
+
+      <div class="nav-actions">
+        <button class="icon-pill" id="btn-lang-toggle" type="button" title="Switch Language (TH / EN)" aria-label="Switch Language">
+          <span class="pill-icon">🌐</span>
+          <span id="lang-label">TH</span>
+        </button>
+        <button class="icon-pill" id="btn-theme-toggle" type="button" title="Toggle Dark / Light Theme" aria-label="Toggle Theme">
+          <span id="theme-icon">🌙</span>
+        </button>
+        <a href="https://github.com/wiraphong-work/SnapFlow" target="_blank" rel="noopener noreferrer" class="icon-pill github-pill" aria-label="GitHub Repository">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path d="M12 0.3C5.37 0.3 0 5.67 0 12.3c0 5.3 3.44 9.8 8.2 11.39.6.11.82-.26.82-.58 0-.29-.01-1.05-.02-2.06-3.34.73-4.04-1.61-4.04-1.61-.55-1.39-1.33-1.76-1.33-1.76-1.09-.74.08-.73.08-.73 1.2.09 1.84 1.24 1.84 1.24 1.07 1.83 2.81 1.3 3.49 1 .11-.78.42-1.3.76-1.6-2.67-.3-5.47-1.33-5.47-5.93 0-1.31.47-2.38 1.24-3.22-.12-.3-.54-1.52.12-3.18 0 0 1.01-.32 3.3 1.23a11.5 11.5 0 0 1 6.01 0c2.29-1.55 3.3-1.23 3.3-1.23.66 1.66.24 2.88.12 3.18.77.84 1.24 1.91 1.24 3.22 0 4.61-2.81 5.62-5.49 5.92.43.37.82 1.1.82 2.22 0 1.6-.01 2.9-.01 3.29 0 .32.21.7.83.58A12.01 12.01 0 0 0 24 12.3C24 5.67 18.63 0.3 12 0.3z"/>
+          </svg>
+          <span class="hide-sm">GitHub</span>
+        </a>
+        <a href="#downloads" class="btn btn-primary btn-sm nav-dl-btn" data-i18n="nav.download">ดาวน์โหลด</a>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <!-- Hero Section -->
+    <section class="hero">
+      <div class="container hero-grid">
+        <div class="hero-copy">
+          <div class="hero-badge-row">
+            <span class="live-badge">
+              <span class="pulse-dot"></span>
+              <span id="hero-latest-badge">✨ เวอร์ชันล่าสุด v1.2.12</span>
+            </span>
+            <span class="subtle-badge" data-i18n="hero.portable">Windows 64-bit · ฟรี · ไม่ต้องติดตั้ง</span>
+          </div>
+
+          <h1 class="hero-title" data-i18n="hero.title">
+            แคปหน้าจอ แต่งภาพไว<br />
+            <span class="gradient-text">พร้อม AI / MCP ในตัว</span>
+          </h1>
+
+          <p class="hero-subtitle" data-i18n="hero.subtitle">
+            เครื่องมือแคปหน้าจอระดับโปรสำหรับ Windows — ชี้เมาส์จับกรอบอัตโนมัติ, ลากแคปข้าม 2 จอ Mixed-DPI คมชัด 1:1, Auto-Scroll, ปักหมุดลอยหน้าจอ และเชื่อมต่อ AI (Antigravity / Claude / Cursor) ได้ใน 1 คลิก
+          </p>
+
+          <div class="hero-cta-group">
+            <a id="hero-download-btn" href="https://github.com/wiraphong-work/SnapFlow/releases/download/v1.2.12/SnapFlow-v1.2.12-win64.zip" class="btn btn-primary btn-lg">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                <polyline points="7 10 12 15 17 10"/>
+                <line x1="12" y1="15" x2="12" y2="3"/>
+              </svg>
+              <span id="hero-download-label">ดาวน์โหลด SnapFlow v1.2.12</span>
+            </a>
+
+            <a href="#downloads" class="btn btn-secondary btn-lg">
+              <span data-i18n="hero.allVersionsBtn">📦 เลือกโหลดเวอร์ชันอื่น</span>
+              <span class="count-chip" id="hero-version-count">11</span>
+            </a>
+          </div>
+
+          <div class="hero-meta" id="hero-meta-line">
+            <span id="hero-meta-file">SnapFlow-v1.2.12-win64.zip</span>
+            <span class="meta-sep">•</span>
+            <span id="hero-meta-size">151.7 MB</span>
+            <span class="meta-sep">•</span>
+            <span id="hero-meta-date">2026-12-04</span>
+            <span class="meta-sep">•</span>
+            <span id="hero-meta-downloads">⬇️ 19+</span>
+          </div>
+
+          <div class="hero-stats">
+            <div class="stat-pill">
+              <span class="stat-value">1-Click</span>
+              <span class="stat-label" data-i18n="stat.autodetect">Auto-Detect กรอบ</span>
+            </div>
+            <div class="stat-pill">
+              <span class="stat-value">2 จอ</span>
+              <span class="stat-label" data-i18n="stat.multimonitor">Mixed-DPI 1:1</span>
+            </div>
+            <div class="stat-pill">
+              <span class="stat-value">14 Tools</span>
+              <span class="stat-label" data-i18n="stat.mcp">Built-in AI / MCP</span>
+            </div>
+            <div class="stat-pill">
+              <span class="stat-value">3 วิ</span>
+              <span class="stat-label" data-i18n="stat.update">Hot-Patch อัปเดต</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Stylized App Showcase Window -->
+        <div class="hero-visual" aria-hidden="true">
+          <div class="app-window">
+            <div class="app-titlebar">
+              <div class="win-dots">
+                <span></span><span></span><span></span>
+              </div>
+              <div class="win-title">
+                <img src="./icon.png" alt="" width="16" height="16" />
+                <span>SnapFlow Studio</span>
+                <span class="win-ver" id="mockup-ver">v1.2.12</span>
+              </div>
+              <div class="win-tools-mini">
+                <span class="mini-pill accent">🎯 Ctrl+Q</span>
+                <span class="mini-pill">🤖 MCP</span>
+              </div>
+            </div>
+
+            <div class="app-toolbar">
+              <span class="tb-chip active">↗ Arrow</span>
+              <span class="tb-chip">① Step</span>
+              <span class="tb-chip">▢ Box</span>
+              <span class="tb-chip">💬 Callout</span>
+              <span class="tb-chip">▓ Blur</span>
+              <span class="tb-chip">✂️ Cut Out</span>
+              <span class="tb-chip">🪟 Pin</span>
+            </div>
+
+            <div class="app-canvas">
+              <div class="dual-monitor-demo">
+                <div class="demo-screen screen-1">
+                  <div class="screen-head">
+                    <span>Monitor 1 · 100%</span>
+                    <span class="dpi-tag">1:1 Native</span>
+                  </div>
+                  <div class="demo-ui-lines">
+                    <div class="ui-bar w-70"></div>
+                    <div class="ui-bar w-45"></div>
+                    <div class="ui-card-row">
+                      <div class="ui-card"></div>
+                      <div class="ui-card"></div>
+                    </div>
+                  </div>
+                </div>
+                <div class="demo-screen screen-2">
+                  <div class="screen-head">
+                    <span>Monitor 2 · 150%</span>
+                    <span class="dpi-tag">1:1 Native</span>
+                  </div>
+                  <div class="demo-ui-lines">
+                    <div class="ui-bar w-60"></div>
+                    <div class="ui-bar w-80"></div>
+                    <div class="ui-blur-box">🔒 Privacy Mask</div>
+                  </div>
+                </div>
+
+                <!-- Glowing Cross-Monitor Selection Frame -->
+                <div class="selection-overlay">
+                  <div class="sel-badge">🖥️ 2 จอ: 2480 × 940 px</div>
+                  <div class="step-dot step-1">1</div>
+                  <div class="step-dot step-2">2</div>
+                  <div class="callout-bubble">AI MCP Ready ✨</div>
+                </div>
+              </div>
+            </div>
+
+            <div class="app-shelf">
+              <div class="shelf-thumb pinned"><span>📌</span></div>
+              <div class="shelf-thumb"></div>
+              <div class="shelf-thumb"></div>
+              <div class="shelf-thumb"></div>
+              <div class="shelf-status">History · Auto-Saved</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Features Section -->
+    <section class="section" id="features">
+      <div class="container">
+        <div class="section-head">
+          <span class="section-eyebrow" data-i18n="feat.eyebrow">ทำไมต้อง SnapFlow?</span>
+          <h2 class="section-title" data-i18n="feat.title">ครบทุกเครื่องมือแคปหน้าจอ ในไฟล์เดียว</h2>
+          <p class="section-desc" data-i18n="feat.desc">ออกแบบมาให้เปิดไว แคปจบ แต่งสวย และเชื่อมต่อ AI ได้ทันทีโดยไม่ต้องลงโปรแกรมเสริม</p>
+        </div>
+
+        <div class="features-grid">
+          <article class="feature-card">
+            <div class="feat-icon sky">🎯</div>
+            <h3 data-i18n="feat.1.title">Smart Auto-Detect & คลิกเดียวแคป</h3>
+            <p data-i18n="feat.1.desc">กด Ctrl+Q แล้วชี้เมาส์จับกรอบหน้าต่างหรือพาเนลย่อยอัตโนมัติ (ตัดเงาขอบ DWM) คลิก 1 ทีแคปทันที หรือกดค้างแล้วลากครอบอิสระได้ตามใจ</p>
+          </article>
+
+          <article class="feature-card">
+            <div class="feat-icon indigo">🖥️</div>
+            <h3 data-i18n="feat.2.title">2 จอ Mixed-DPI & ลากแคปข้ามจอ</h3>
+            <p data-i18n="feat.2.desc">รองรับจอแยก 100% + Notebook 150% คมชัด 1:1 ไม่มีภาพหดหรือซ้อนกัน พร้อมลากแคปพาดข้ามจอ 1 ↔ จอ 2 ต่อภาพไร้รอยต่อ</p>
+          </article>
+
+          <article class="feature-card">
+            <div class="feat-icon emerald">📜</div>
+            <h3 data-i18n="feat.3.title">Auto-Scroll & Panoramic Capture</h3>
+            <p data-i18n="feat.3.desc">แคปหน้าเว็บ แชท หรือเอกสารยาว ๆ ต่อเป็นภาพเดียวอัตโนมัติ พร้อม Live HUD ควบคุมบนจอที่กำลังแคปและรวมภาพหลายรูป (Combiner)</p>
+          </article>
+
+          <article class="feature-card">
+            <div class="feat-icon amber">🎨</div>
+            <h3 data-i18n="feat.4.title">แต่งภาพเร็ว เบลอลับ & ลอยหน้าจอ</h3>
+            <p data-i18n="feat.4.desc">ลูกศร, เลขลำดับ 1-2-3 ต่อเนื่อง, Callout, Pixelate/Smooth/Solid Mask เบลอข้อมูลลับ, ปักหมุดใน History (📌) และลอยภาพทับหน้าจอ (Ctrl+P)</p>
+          </article>
+
+          <article class="feature-card">
+            <div class="feat-icon violet">🤖</div>
+            <h3 data-i18n="feat.5.title">Built-in AI / MCP (14 Tools ในตัว)</h3>
+            <p data-i18n="feat.5.desc">ไม่ต้องลง Node.js เพิ่ม! กดปุ่ม 🤖 AI / MCP เชื่อมต่อ Antigravity, Claude Desktop หรือ Cursor ใน 1 คลิก ให้ AI แคป วาดกรอบ สร้างคู่มือ SOP และค้นภาพด้วย OCR</p>
+          </article>
+
+          <article class="feature-card">
+            <div class="feat-icon rose">🔄</div>
+            <h3 data-i18n="feat.6.title">อัปเดต 1 คลิก & ย้อนกลับเวอร์ชัน</h3>
+            <p data-i18n="feat.6.desc">อัปเดตจาก GitHub ภายใน 3 วินาที ตรวจสอบ SHA-256 ทุกครั้ง สำรองเวอร์ชันเดิมให้อัตโนมัติ และรักษาประวัติภาพ History ครบ 100%</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- Multi-Version Download Hub -->
+    <section class="section" id="downloads">
+      <div class="container">
+        <div class="section-head">
+          <span class="section-eyebrow" data-i18n="dl.eyebrow">Multi-Version Download Hub</span>
+          <h2 class="section-title" data-i18n="dl.title">ดาวน์โหลด SnapFlow ทุกเวอร์ชัน</h2>
+          <p class="section-desc" data-i18n="dl.desc">ดึงรายการเวอร์ชันตรงจาก GitHub Releases อัตโนมัติ เลือกโหลดได้ทั้งเวอร์ชันล่าสุดและเวอร์ชันก่อนหน้าทุกตัว</p>
+        </div>
+
+        <!-- Controls Bar -->
+        <div class="versions-toolbar">
+          <div class="search-wrap">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
+            </svg>
+            <input type="search" id="version-search" placeholder="ค้นหาเวอร์ชันหรือฟีเจอร์ เช่น 1.2.11, MCP, 2 จอ..." autocomplete="off" />
+          </div>
+
+          <div class="toolbar-right">
+            <select id="quick-version-select" class="version-select" aria-label="Quick select version">
+              <option value="">เลือกเวอร์ชันด่วน...</option>
+            </select>
+
+            <button type="button" id="btn-quick-dl" class="btn btn-primary btn-sm">
+              <span data-i18n="dl.quickDownload">⬇️ โหลดตัวที่เลือก</span>
+            </button>
+
+            <button type="button" id="btn-refresh-releases" class="icon-pill" title="Refresh from GitHub">
+              <span>🔄</span>
+              <span class="hide-sm" data-i18n="dl.refresh">รีเฟรช</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Live Sync Status Strip -->
+        <div class="sync-bar">
+          <div class="sync-status" id="sync-status-text">
+            <span class="status-dot loading"></span>
+            <span>กำลังซิงก์รายการเวอร์ชันล่าสุดจาก GitHub Releases...</span>
+          </div>
+          <a href="https://github.com/wiraphong-work/SnapFlow/releases" target="_blank" rel="noopener noreferrer" class="sync-link" data-i18n="dl.viewAllGithub">ดูทั้งหมดบน GitHub Releases ↗</a>
+        </div>
+
+        <!-- Version Cards Container -->
+        <div class="versions-list" id="versions-list">
+          <!-- Populated dynamically by app.js -->
+        </div>
+      </div>
+    </section>
+
+    <!-- Quick Start + MCP Section -->
+    <section class="section" id="quickstart">
+      <div class="container">
+        <div class="section-head">
+          <span class="section-eyebrow" data-i18n="qs.eyebrow">เริ่มใช้งานใน 30 วินาที</span>
+          <h2 class="section-title" data-i18n="qs.title">ไม่ต้องติดตั้ง แตกไฟล์แล้วเปิดใช้ได้เลย</h2>
+        </div>
+
+        <div class="steps-grid">
+          <div class="step-card">
+            <div class="step-num">01</div>
+            <h3 data-i18n="qs.1.title">ดาวน์โหลดไฟล์ .zip</h3>
+            <p data-i18n="qs.1.desc">เลือกดาวน์โหลดเวอร์ชันที่ต้องการด้านบน (แนะนำเวอร์ชันล่าสุด `Latest`) รองรับ Windows 10 / 11 (64-bit)</p>
+          </div>
+          <div class="step-card">
+            <div class="step-num">02</div>
+            <h3 data-i18n="qs.2.title">แตกไฟล์ & เปิด SnapFlow.exe</h3>
+            <p data-i18n="qs.2.desc">คลิกขวาแตกไฟล์ไปยังโฟลเดอร์ที่ต้องการ แล้วดับเบิลคลิก `SnapFlow.exe` ใช้งานได้ทันที ไม่ต้องมีสิทธิ์ Admin</p>
+          </div>
+          <div class="step-card">
+            <div class="step-num">03</div>
+            <h3 data-i18n="qs.3.title">กด Ctrl+Q หรือเชื่อม AI / MCP</h3>
+            <p data-i18n="qs.3.desc">กด `Ctrl+Q` เพื่อแคปหน้าจอทันที, กด `🔄 อัปเดต` ในแอปเพื่อรับเวอร์ชันใหม่ หรือกด `🤖 AI / MCP` เพื่อต่อ AI ใน 1 คลิก</p>
+          </div>
+        </div>
+
+        <!-- Upgrade Tip Banner -->
+        <div class="tip-banner">
+          <div class="tip-icon">💡</div>
+          <div class="tip-content">
+            <h4 data-i18n="qs.tipTitle">มี SnapFlow อยู่ในเครื่องแล้วใช่ไหม?</h4>
+            <p data-i18n="qs.tipDesc">ไม่ต้องดาวน์โหลดไฟล์ใหญ่ 150 MB ใหม่ทุกครั้ง — แค่เปิดแอปแล้วกดปุ่ม <strong>🔄 อัปเดต</strong> มุมขวาบน ระบบจะอัปเดตแบบ Hot-Patch (~380 KB) ภายใน 3 วินาที พร้อมเก็บประวัติภาพและภาพที่ปักหมุดไว้ครบ 100%</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- FAQ Section -->
+    <section class="section" id="faq">
+      <div class="container faq-container">
+        <div class="section-head">
+          <span class="section-eyebrow" data-i18n="faq.eyebrow">FAQ</span>
+          <h2 class="section-title" data-i18n="faq.title">คำถามที่พบบ่อย</h2>
+        </div>
+
+        <div class="faq-list">
+          <details class="faq-item" open>
+            <summary data-i18n="faq.1.q">อัปเดตเวอร์ชันใหม่แล้วประวัติรูปที่เคยแคปไว้จะหายไหม?</summary>
+            <p data-i18n="faq.1.a">ไม่หายครับ! ประวัติภาพและการปักหมุดทั้งหมดเก็บแยกไว้ในโฟลเดอร์ข้อมูลผู้ใช้ (%APPDATA%) แยกจากไฟล์ตัวโปรแกรม ทำให้ทั้งการอัปเดตในแอปและการสลับเวอร์ชันยังคงรูปเดิมครบ 100%</p>
+          </details>
+
+          <details class="faq-item">
+            <summary data-i18n="faq.2.q">ถ้า Windows SmartScreen แจ้งเตือนตอนเปิดครั้งแรกต้องทำอย่างไร?</summary>
+            <p data-i18n="faq.2.a">เนื่องจากเป็นแอปฟรีโอเพนซอร์สที่ยังไม่ได้ซื้อใบรับรอง EV Code Signing ให้คลิก <strong>More info (ข้อมูลเพิ่มเติม)</strong> แล้วกด <strong>Run anyway (เรียกใช้ต่อไป)</strong> ครั้งเดียวครับ หรือตรวจสอบซอร์สโค้ดทั้งหมดได้บน GitHub</p>
+          </details>
+
+          <details class="faq-item">
+            <summary data-i18n="faq.3.q">ฟีเจอร์ Built-in AI / MCP ต้องลง Node.js เพิ่มไหม?</summary>
+            <p data-i18n="faq.3.a">ไม่ต้องลงอะไรเพิ่มเลยครับ! SnapFlow ใช้ Node runtime ที่ฝังมาในตัว `SnapFlow.exe` (`ELECTRON_RUN_AS_NODE=1`) พร้อม SQLite + OCR ในตัว กดปุ่ม `🤖 AI / MCP` ในแอปเพื่อติดตั้งลง Antigravity / Claude Desktop / Cursor ได้ทันที</p>
+          </details>
+
+          <details class="faq-item">
+            <summary data-i18n="faq.4.q">ถ้าอยากย้อนกลับไปใช้เวอร์ชันเก่ากว่าทำอย่างไร?</summary>
+            <p data-i18n="faq.4.a">ทำได้ 2 วิธีครับ: กดเลือกดาวน์โหลดไฟล์ `.zip` ของเวอร์ชันที่ต้องการจากหน้าเว็บนี้ หรือเปิดแอป SnapFlow → กดปุ่ม `🔄 อัปเดต` → เลือก `⏪ ย้อนกลับ` เวอร์ชันที่ต้องการในแอปได้เลย</p>
+          </details>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Footer -->
+  <footer class="footer">
+    <div class="container footer-inner">
+      <div class="footer-brand">
+        <img src="./icon.png" alt="SnapFlow" width="28" height="28" />
+        <div>
+          <strong>SnapFlow</strong>
+          <p data-i18n="footer.tagline">Open-source screen capture, annotator & AI/MCP studio for Windows.</p>
+        </div>
+      </div>
+
+      <div class="footer-links">
+        <a href="https://github.com/wiraphong-work/SnapFlow" target="_blank" rel="noopener noreferrer">GitHub Repo</a>
+        <a href="https://github.com/wiraphong-work/SnapFlow/releases" target="_blank" rel="noopener noreferrer">Releases</a>
+        <a href="https://github.com/wiraphong-work/SnapFlow/issues/new" target="_blank" rel="noopener noreferrer" data-i18n="footer.reportBug">🐞 แจ้งบั๊ก / เสนอฟีเจอร์</a>
+      </div>
+    </div>
+  </footer>
+
+  <!-- Toast Notification -->
+  <div class="toast" id="web-toast" role="status" aria-live="polite"></div>
+
+  <script src="./app.js"></script>
+</body>
+</html>

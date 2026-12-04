@@ -593,18 +593,18 @@
       document.body.className = 'edge-' + cfg.edge + anchorCls;
     }
 
-    if (window.snagitAPI) {
-      if (window.snagitAPI.getWidgetConfig) {
-        window.snagitAPI.getWidgetConfig().then(applyEdgeClass).catch(() => {});
+    if (window.snapflowAPI) {
+      if (window.snapflowAPI.getWidgetConfig) {
+        window.snapflowAPI.getWidgetConfig().then(applyEdgeClass).catch(() => {});
       }
-      if (window.snagitAPI.onWidgetEdgeChanged) {
-        window.snagitAPI.onWidgetEdgeChanged(applyEdgeClass);
+      if (window.snapflowAPI.onWidgetEdgeChanged) {
+        window.snapflowAPI.onWidgetEdgeChanged(applyEdgeClass);
       }
-      if (window.snagitAPI.getLanguage) {
-        window.snagitAPI.getLanguage().then(applyWidgetLang).catch(() => {});
+      if (window.snapflowAPI.getLanguage) {
+        window.snapflowAPI.getLanguage().then(applyWidgetLang).catch(() => {});
       }
-      if (window.snagitAPI.onLanguageChanged) {
-        window.snagitAPI.onLanguageChanged(applyWidgetLang);
+      if (window.snapflowAPI.onLanguageChanged) {
+        window.snapflowAPI.onLanguageChanged(applyWidgetLang);
       }
     }
 
@@ -617,8 +617,8 @@
         root.classList.add('expanded');
         if (!isInteractive) {
           isInteractive = true;
-          if (window.snagitAPI && window.snagitAPI.setWidgetInteractive) {
-            window.snagitAPI.setWidgetInteractive(true);
+          if (window.snapflowAPI && window.snapflowAPI.setWidgetInteractive) {
+            window.snapflowAPI.setWidgetInteractive(true);
           }
         }
       } else {
@@ -627,8 +627,8 @@
           root.classList.remove('expanded');
           if (isInteractive) {
             isInteractive = false;
-            if (window.snagitAPI && window.snagitAPI.setWidgetInteractive) {
-              window.snagitAPI.setWidgetInteractive(false);
+            if (window.snapflowAPI && window.snapflowAPI.setWidgetInteractive) {
+              window.snapflowAPI.setWidgetInteractive(false);
             }
           }
         }, 200);
@@ -646,8 +646,8 @@
 
     window.addEventListener('mousemove', (e) => {
       if (isDragging) {
-        if (window.snagitAPI && window.snagitAPI.moveWidget) {
-          window.snagitAPI.moveWidget({ screenX: e.screenX, screenY: e.screenY });
+        if (window.snapflowAPI && window.snapflowAPI.moveWidget) {
+          window.snapflowAPI.moveWidget({ screenX: e.screenX, screenY: e.screenY });
         }
         return;
       }
@@ -700,8 +700,8 @@
           moved = true;
           isDragging = true;
         }
-        if (isDragging && window.snagitAPI && window.snagitAPI.moveWidget) {
-          window.snagitAPI.moveWidget({ screenX: pe.screenX, screenY: pe.screenY });
+        if (isDragging && window.snapflowAPI && window.snapflowAPI.moveWidget) {
+          window.snapflowAPI.moveWidget({ screenX: pe.screenX, screenY: pe.screenY });
         }
       };
 
@@ -730,8 +730,8 @@
     function triggerAction(action) {
       root.classList.remove('expanded');
       isInteractive = false;
-      if (window.snagitAPI && window.snagitAPI.widgetAction) {
-        window.snagitAPI.widgetAction(action);
+      if (window.snapflowAPI && window.snapflowAPI.widgetAction) {
+        window.snapflowAPI.widgetAction(action);
       }
     }
 

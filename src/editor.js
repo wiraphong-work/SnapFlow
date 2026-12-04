@@ -1,10 +1,10 @@
 /**
  * ==========================================================
- * SNAGIT STUDIO - CANVAS EDITOR ENGINE
+ * SNAPFLOW - CANVAS EDITOR ENGINE
  * ==========================================================
  */
 
-class SnagitEditor {
+class SnapFlowEditor {
   constructor(canvasElement, viewportElement) {
     this.canvas = canvasElement;
     this.ctx = this.canvas.getContext('2d');
@@ -880,7 +880,7 @@ class SnagitEditor {
     }
   }
 
-  // Direct In-Place Text Editor for Callout and Text annotations (Snagit Style: Type directly inside the shape!)
+  // Direct In-Place Text Editor for Callout and Text annotations (SnapFlow Style: Type directly inside the shape!)
   openInlineTextEditor(ann) {
     if (!ann) return;
 
@@ -920,7 +920,7 @@ class SnagitEditor {
 
     // Create borderless transparent textarea directly on canvas inside the shape
     const textarea = document.createElement('textarea');
-    textarea.className = isCallout ? 'snagit-direct-canvas-input' : 'snagit-direct-canvas-input is-plain-text';
+    textarea.className = isCallout ? 'snapflow-direct-canvas-input' : 'snapflow-direct-canvas-input is-plain-text';
     const currentText = ann.text || '';
     const isDefaultPlaceholder = (currentText === 'ข้อความอธิบาย' || currentText === 'ข้อความอธิบาย...' || currentText === 'ข้อความ...' || currentText === 'Type text...');
     textarea.value = isDefaultPlaceholder ? '' : currentText;
@@ -1026,7 +1026,7 @@ class SnagitEditor {
         if (e.shiftKey || e.ctrlKey || e.metaKey) {
           // Allow multi-line
         } else {
-          // Snagit Style: Enter commits the text!
+          // SnapFlow Style: Enter commits the text!
           e.preventDefault();
           commit();
         }

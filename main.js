@@ -39,9 +39,51 @@ function hardenWebContents(wc) {
   }
 }
 
-app.setName('SnagitStudio');
+const appDataBase = process.env.APPDATA || path.join(os.homedir(), 'AppData', 'Roaming');
+const snapflowUserDataDir = path.join(appDataBase, 'SnapFlow');
+const legacyUserDataDir = path.join(appDataBase, 'SnagitStudio');
 
-const debugLogPath = path.join(process.env.APPDATA || (process.env.USERPROFILE + '\\AppData\\Roaming'), 'SnagitStudio', 'debug.log');
+function migrateLegacyUserDataIfNeeded() {
+  try {
+    const markerPath = path.join(snapflowUserDataDir, '.migrated_from_legacy');
+    if (fs.existsSync(markerPath)) return { migrated: false, reason: 'already-done' };
+    if (!fs.existsSync(legacyUserDataDir)) return { migrated: false, reason: 'no-legacy-dir' };
+
+    fs.mkdirSync(snapflowUserDataDir, { recursive: true });
+    const itemsToMigrate = [
+      'captures',
+      'version_backups',
+      'app_prefs.json',
+      'widget_config.json',
+      'shortcuts_config.json',
+      'update_config.json',
+      'post_update_notice.json',
+      'memory_index.sqlite',
+      'memory_index.sqlite-wal',
+      'memory_index.sqlite-shm',
+      'Local Storage'
+    ];
+    const copied = [];
+    for (const item of itemsToMigrate) {
+      const srcPath = path.join(legacyUserDataDir, item);
+      const dstPath = path.join(snapflowUserDataDir, item);
+      if (fs.existsSync(srcPath) && !fs.existsSync(dstPath)) {
+        fs.cpSync(srcPath, dstPath, { recursive: true, force: false, errorOnExist: false });
+        copied.push(item);
+      }
+    }
+    fs.writeFileSync(markerPath, JSON.stringify({ migratedAt: new Date().toISOString(), copied }, null, 2), 'utf8');
+    return { migrated: true, copied };
+  } catch (err) {
+    return { migrated: false, error: err && err.message ? err.message : String(err) };
+  }
+}
+
+const legacyMigrationResult = migrateLegacyUserDataIfNeeded();
+app.setName('SnapFlow');
+app.setPath('userData', snapflowUserDataDir);
+
+const debugLogPath = path.join(snapflowUserDataDir, 'debug.log');
 function debugLog(...args) {
   try {
     const dir = path.dirname(debugLogPath);
@@ -52,7 +94,7 @@ function debugLog(...args) {
   console.log(...args);
 }
 
-debugLog('SnagitStudio initializing... argv:', process.argv);
+debugLog('SnapFlow initializing... argv:', process.argv, 'userData:', snapflowUserDataDir, 'migration:', legacyMigrationResult);
 
 // Robust cross-version image clipboard writer (Electron 45+ W3C ClipboardItem & legacy fallback)
 async function writeImageToClipboard(dataUrl) {
@@ -292,7 +334,7 @@ function relaunchAfterUpdate(info) {
   app.exit(0);
 }
 
-// Snagit OneClick Floating Edge Widget Configuration ("แถบเมนูด่วน Quick Bar")
+// SnapFlow OneClick Floating Edge Widget Configuration ("แถบเมนูด่วน Quick Bar")
 const widgetConfigFile = path.join(app.getPath('userData'), 'widget_config.json');
 const DEFAULT_WIDGET_CONFIG = {
   enabled: true,
@@ -1163,7 +1205,7 @@ function registerGlobalShortcuts() {
       } catch (e) { }
     }
 
-    // 2. Open / Toggle Snagit Studio editor window
+    // 2. Open / Toggle SnapFlow editor window
     if (toggleKey) {
       try {
         result.toggle = globalShortcut.register(toggleKey, () => {
@@ -2070,7 +2112,7 @@ ipcMain.handle('cancel-snip', () => {
   return { success: true };
 });
 
-// IPC: Snagit OneClick Floating Edge Widget ("ติ่งลัดขอบจอ")
+// IPC: SnapFlow OneClick Floating Edge Widget ("ติ่งลัดขอบจอ")
 ipcMain.handle('get-widget-config', () => {
   return readWidgetConfig();
 });
@@ -3316,11 +3358,6 @@ ipcMain.handle('check-for-update', async () => {
       versionUrl: `https://raw.githubusercontent.com/${settings.repo}/${settings.branch}/version.json?t=${ts}`,
       releasesPrefix: `https://raw.githubusercontent.com/${settings.repo}/${settings.branch}/releases`,
       defaultZipUrl: `https://raw.githubusercontent.com/${settings.repo}/${settings.branch}/releases/app-update.zip`
-    },
-    {
-      versionUrl: `https://raw.githubusercontent.com/${settings.repo}/${settings.branch}/apps/snagit-studio/version.json?t=${ts}`,
-      releasesPrefix: `https://raw.githubusercontent.com/${settings.repo}/${settings.branch}/apps/snagit-studio/releases`,
-      defaultZipUrl: `https://raw.githubusercontent.com/${settings.repo}/${settings.branch}/apps/snagit-studio/releases/app-update.zip`
     }
   ];
 
@@ -3495,8 +3532,8 @@ ipcMain.handle('apply-app-update', async (event, payload) => {
     }
 
     const tempDir = app.getPath('temp');
-    const zipPath = path.join(tempDir, `snagit_update_${Date.now()}.zip`);
-    const extractDir = path.join(tempDir, `snagit_extract_${Date.now()}`);
+    const zipPath = path.join(tempDir, `snapflow_update_${Date.now()}.zip`);
+    const extractDir = path.join(tempDir, `snapflow_extract_${Date.now()}`);
     await fs.promises.writeFile(zipPath, zipBuffer);
     await fs.promises.mkdir(extractDir, { recursive: true });
 

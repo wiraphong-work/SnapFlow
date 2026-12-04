@@ -1,5 +1,5 @@
 /* ==========================================================
-   SNAGIT STUDIO - ICONIC TECHSMITH WHITE & BLUE DESIGN SYSTEM
+   SNAPFLOW STUDIO - CLEAN WHITE & BLUE DESIGN SYSTEM
    ========================================================== */
 
 :root {
@@ -12,12 +12,12 @@
   
   --border-subtle: #E2E8F0;         /* Soft dividing borders */
   --border-medium: #CBD5E1;         /* Standard input/card border */
-  --border-highlight: #93C5FD;      /* Snagit Blue accent border */
+  --border-highlight: #93C5FD;      /* SnapFlow Blue accent border */
 
-  --accent-primary: #0066FF;        /* Official TechSmith Snagit Blue */
-  --accent-primary-hover: #0052CC;  /* Deep Snagit Blue */
+  --accent-primary: #0066FF;        /* SnapFlow Primary Blue */
+  --accent-primary-hover: #0052CC;  /* Deep SnapFlow Blue */
   --accent-blue: #0066FF;
-  --accent-danger: #EF4444;         /* Snagit Red for Recording & Delete */
+  --accent-danger: #EF4444;         /* SnapFlow Red for Recording & Delete */
   --accent-warning: #F59E0B;
   --accent-purple: #8B5CF6;
   
@@ -819,7 +819,7 @@ body {
   overflow: hidden;
 }
 
-/* Left Markup Toolbar (Palette) - Clean White with Snagit Blue Active */
+/* Left Markup Toolbar (Palette) - Clean White with SnapFlow Blue Active */
 .markup-toolbar {
   width: var(--sidebar-width);
   background: #FFFFFF;
@@ -1260,12 +1260,12 @@ body {
   color: #FFFFFF;
 }
 
-.snagit-direct-canvas-input::placeholder {
+.snapflow-direct-canvas-input::placeholder {
   color: rgba(255, 255, 255, 0.72) !important;
   font-size: 0.82em !important;
 }
 
-.snagit-direct-canvas-input.is-plain-text::placeholder {
+.snapflow-direct-canvas-input.is-plain-text::placeholder {
   color: rgba(100, 116, 139, 0.78) !important;
   text-shadow: 0 0 2px rgba(255, 255, 255, 0.9) !important;
 }

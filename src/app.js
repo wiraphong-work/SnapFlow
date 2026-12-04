@@ -1,15 +1,15 @@
 /**
  * ==========================================================
- * SNAGIT STUDIO - APPLICATION CONTROLLER & UI COORDINATOR
+ * SNAPFLOW - APPLICATION CONTROLLER & UI COORDINATOR
  * ==========================================================
  */
 
-class SnagitApp {
+class SnapFlowApp {
   constructor() {
     this.canvas = document.getElementById('main-canvas');
     this.viewport = document.getElementById('canvas-viewport');
-    this.editor = new SnagitEditor(this.canvas, this.viewport);
-    this.capture = new SnagitCapture(this);
+    this.editor = new SnapFlowEditor(this.canvas, this.viewport);
+    this.capture = new SnapFlowCapture(this);
 
     // Captures tray history & multi-select
     this.shelfItems = [];
@@ -21,7 +21,7 @@ class SnagitApp {
     this.shortcutsConfig = null;
 
     // Image Combiner / Stitcher
-    this.combiner = new SnagitCombiner(this);
+    this.combiner = new SnapFlowCombiner(this);
 
     this.init();
   }
@@ -55,35 +55,35 @@ class SnagitApp {
     };
 
     // Listen for Desktop Snip completion from IPC
-    if (window.snagitAPI && window.snagitAPI.onSnipCompleted) {
-      window.snagitAPI.onSnipCompleted((dataUrl) => {
+    if (window.snapflowAPI && window.snapflowAPI.onSnipCompleted) {
+      window.snapflowAPI.onSnipCompleted((dataUrl) => {
         this.onNewCapture(dataUrl);
         this.showToast('📸 แคปเจอร์พื้นที่หน้าจอสำเร็จ! (คัดลอกลงคลิปบอร์ดแล้ว)');
       });
     }
 
-    if (window.snagitAPI && window.snagitAPI.onSnipCancelled) {
-      window.snagitAPI.onSnipCancelled(() => {
+    if (window.snapflowAPI && window.snapflowAPI.onSnipCancelled) {
+      window.snapflowAPI.onSnipCancelled(() => {
         this.showToast('ยกเลิกการจับภาพ');
       });
     }
 
-    if (window.snagitAPI && window.snagitAPI.onOpenCombiner) {
-      window.snagitAPI.onOpenCombiner(() => {
+    if (window.snapflowAPI && window.snapflowAPI.onOpenCombiner) {
+      window.snapflowAPI.onOpenCombiner(() => {
         if (this.combiner) this.combiner.open();
       });
     }
 
-    if (window.snagitAPI && window.snagitAPI.onTriggerStartRecording) {
-      window.snagitAPI.onTriggerStartRecording(() => {
+    if (window.snapflowAPI && window.snapflowAPI.onTriggerStartRecording) {
+      window.snapflowAPI.onTriggerStartRecording(() => {
         if (this.capture && (!this.capture.mediaRecorder || this.capture.mediaRecorder.state === 'inactive')) {
           this.capture.startRecording();
         }
       });
     }
 
-    if (window.snagitAPI && window.snagitAPI.onMcpHistoryUpdated) {
-      window.snagitAPI.onMcpHistoryUpdated(async (payload) => {
+    if (window.snapflowAPI && window.snapflowAPI.onMcpHistoryUpdated) {
+      window.snapflowAPI.onMcpHistoryUpdated(async (payload) => {
         const prevActiveId = this.activeShelfId;
         await this.reloadCapturesHistorySilent(payload && payload.selectCaptureId ? payload.selectCaptureId : prevActiveId);
         if (payload && payload.toast) {
@@ -108,18 +108,18 @@ class SnagitApp {
     const maxBtn = document.getElementById('btn-win-max');
     const closeBtn = document.getElementById('btn-win-close');
 
-    if (window.snagitAPI) {
-      if (minBtn) minBtn.onclick = () => window.snagitAPI.minimize();
-      if (maxBtn) maxBtn.onclick = () => window.snagitAPI.maximize();
-      if (closeBtn) closeBtn.onclick = () => window.snagitAPI.close();
+    if (window.snapflowAPI) {
+      if (minBtn) minBtn.onclick = () => window.snapflowAPI.minimize();
+      if (maxBtn) maxBtn.onclick = () => window.snapflowAPI.maximize();
+      if (closeBtn) closeBtn.onclick = () => window.snapflowAPI.close();
     }
 
     const btnReportIssue = document.getElementById('btn-report-issue');
     if (btnReportIssue) {
       btnReportIssue.onclick = async () => {
         const issueUrl = 'https://github.com/wiraphong-work/SnapFlow/issues/new';
-        if (window.snagitAPI && window.snagitAPI.openExternalUrl) {
-          await window.snagitAPI.openExternalUrl(issueUrl);
+        if (window.snapflowAPI && window.snapflowAPI.openExternalUrl) {
+          await window.snapflowAPI.openExternalUrl(issueUrl);
         } else {
           window.open(issueUrl, '_blank');
         }
@@ -129,20 +129,20 @@ class SnagitApp {
 
   async setupAutoStart() {
     const chkAutoStart = document.getElementById('chk-autostart');
-    if (!chkAutoStart || !window.snagitAPI || !window.snagitAPI.getAutoStartStatus) return;
+    if (!chkAutoStart || !window.snapflowAPI || !window.snapflowAPI.getAutoStartStatus) return;
 
     try {
-      const isAuto = await window.snagitAPI.getAutoStartStatus();
+      const isAuto = await window.snapflowAPI.getAutoStartStatus();
       chkAutoStart.checked = !!isAuto;
 
       chkAutoStart.onchange = async () => {
-        const enabled = await window.snagitAPI.setAutoStart(chkAutoStart.checked);
+        const enabled = await window.snapflowAPI.setAutoStart(chkAutoStart.checked);
         chkAutoStart.checked = !!enabled;
         this.showToast(enabled ? '🚀 ตั้งค่าเปิดพร้อม Windows อัตโนมัติแล้ว' : 'ปิดการเปิดพร้อม Windows แล้ว');
       };
 
-      if (window.snagitAPI.onAutoStartChanged) {
-        window.snagitAPI.onAutoStartChanged((enabled) => {
+      if (window.snapflowAPI.onAutoStartChanged) {
+        window.snapflowAPI.onAutoStartChanged((enabled) => {
           chkAutoStart.checked = !!enabled;
         });
       }
@@ -153,14 +153,14 @@ class SnagitApp {
 
   async setupOneClickWidgetToggle() {
     const chkWidget = document.getElementById('chk-oneclick-widget');
-    if (!chkWidget || !window.snagitAPI || !window.snagitAPI.getWidgetConfig) return;
+    if (!chkWidget || !window.snapflowAPI || !window.snapflowAPI.getWidgetConfig) return;
 
     try {
-      const cfg = await window.snagitAPI.getWidgetConfig();
+      const cfg = await window.snapflowAPI.getWidgetConfig();
       chkWidget.checked = cfg ? !!cfg.enabled : true;
 
       chkWidget.onchange = async () => {
-        const updated = await window.snagitAPI.setWidgetEnabled(chkWidget.checked);
+        const updated = await window.snapflowAPI.setWidgetEnabled(chkWidget.checked);
         chkWidget.checked = updated ? !!updated.enabled : chkWidget.checked;
         const t = window.SnapFlowI18n ? window.SnapFlowI18n.t : null;
         this.showToast(chkWidget.checked
@@ -168,8 +168,8 @@ class SnagitApp {
           : (t ? t('dyn.quickBarOff') : 'ซ่อนแถบเมนูด่วนขอบจอแล้ว'));
       };
 
-      if (window.snagitAPI.onWidgetStatusChanged) {
-        window.snagitAPI.onWidgetStatusChanged((enabled) => {
+      if (window.snapflowAPI.onWidgetStatusChanged) {
+        window.snapflowAPI.onWidgetStatusChanged((enabled) => {
           chkWidget.checked = !!enabled;
         });
       }
@@ -185,9 +185,9 @@ class SnagitApp {
     const btn = document.getElementById('btn-lang-toggle');
     let lang = i18n.getLang();
 
-    if (window.snagitAPI && window.snagitAPI.getLanguage) {
+    if (window.snapflowAPI && window.snapflowAPI.getLanguage) {
       try {
-        const saved = await window.snagitAPI.getLanguage();
+        const saved = await window.snapflowAPI.getLanguage();
         if (saved === 'th' || saved === 'en') lang = saved;
       } catch (_) {}
     }
@@ -202,16 +202,16 @@ class SnagitApp {
       btn.onclick = async () => {
         const next = i18n.getLang() === 'th' ? 'en' : 'th';
         i18n.setLang(next);
-        if (window.snagitAPI && window.snagitAPI.setLanguage) {
-          await window.snagitAPI.setLanguage(next).catch(() => {});
+        if (window.snapflowAPI && window.snapflowAPI.setLanguage) {
+          await window.snapflowAPI.setLanguage(next).catch(() => {});
         }
         refreshDynamicViews();
         this.showToast(i18n.t('dyn.langSwitched'));
       };
     }
 
-    if (window.snagitAPI && window.snagitAPI.onLanguageChanged) {
-      window.snagitAPI.onLanguageChanged((newLang) => {
+    if (window.snapflowAPI && window.snapflowAPI.onLanguageChanged) {
+      window.snapflowAPI.onLanguageChanged((newLang) => {
         if (newLang && newLang !== i18n.getLang()) {
           i18n.setLang(newLang);
           refreshDynamicViews();
@@ -396,7 +396,7 @@ class SnagitApp {
       btnPinImage.onclick = () => this.pinCurrentImageToScreen();
     }
 
-    // Copy to Clipboard (Snagit Core Feature)
+    // Copy to Clipboard (SnapFlow Core Feature)
     document.getElementById('btn-copy-clipboard').onclick = () => {
       this.copyImageToClipboard();
     };
@@ -480,11 +480,11 @@ class SnagitApp {
         const currentColor = this.editor.color || '#FF334B';
         const currentFontSize = this.editor.fontSize || 26;
 
-        localStorage.setItem('snagit_default_tool', currentTool);
-        localStorage.setItem('snagit_default_size', currentSize);
-        localStorage.setItem('snagit_default_color', currentColor);
-        localStorage.setItem('snagit_default_fontsize', currentFontSize);
-        localStorage.setItem(`snagit_tool_size_${currentTool}`, currentSize);
+        localStorage.setItem('snapflow_default_tool', currentTool);
+        localStorage.setItem('snapflow_default_size', currentSize);
+        localStorage.setItem('snapflow_default_color', currentColor);
+        localStorage.setItem('snapflow_default_fontsize', currentFontSize);
+        localStorage.setItem(`snapflow_tool_size_${currentTool}`, currentSize);
 
         this.updateDefaultToolUI();
 
@@ -511,8 +511,8 @@ class SnagitApp {
   }
 
   updateDefaultToolUI() {
-    const defaultTool = localStorage.getItem('snagit_default_tool') || 'step';
-    const defaultSize = localStorage.getItem('snagit_default_size') || '4';
+    const defaultTool = localStorage.getItem('snapflow_default_tool') || 'step';
+    const defaultSize = localStorage.getItem('snapflow_default_size') || '4';
     const badge = document.getElementById('badge-default-tool');
     if (badge) {
       const toolShortNames = {
@@ -535,18 +535,18 @@ class SnagitApp {
   }
 
   applyDefaultTool() {
-    const defaultTool = localStorage.getItem('snagit_default_tool') || 'step';
-    const defaultSize = parseInt(localStorage.getItem('snagit_default_size'), 10) || 4;
-    const defaultColor = localStorage.getItem('snagit_default_color');
+    const defaultTool = localStorage.getItem('snapflow_default_tool') || 'step';
+    const defaultSize = parseInt(localStorage.getItem('snapflow_default_size'), 10) || 4;
+    const defaultColor = localStorage.getItem('snapflow_default_color');
     // One-time migration from old oversized 26px factory default to sleek 18px default
     if (!localStorage.getItem('snapflow_fs_v123_migrated')) {
-      const savedFs = localStorage.getItem('snagit_default_fontsize');
+      const savedFs = localStorage.getItem('snapflow_default_fontsize');
       if (!savedFs || savedFs === '26') {
-        localStorage.setItem('snagit_default_fontsize', '18');
+        localStorage.setItem('snapflow_default_fontsize', '18');
       }
       localStorage.setItem('snapflow_fs_v123_migrated', '1');
     }
-    const defaultFontSize = parseInt(localStorage.getItem('snagit_default_fontsize'), 10) || 18;
+    const defaultFontSize = parseInt(localStorage.getItem('snapflow_default_fontsize'), 10) || 18;
 
     if (defaultSize) {
       this.editor.strokeWidth = defaultSize;
@@ -660,11 +660,11 @@ class SnagitApp {
       const val = parseInt(e.target.value, 10);
       this.editor.strokeWidth = val;
       strokeValLabel.textContent = `${val}px`;
-      localStorage.setItem(`snagit_tool_size_${this.editor.activeTool}`, val);
+      localStorage.setItem(`snapflow_tool_size_${this.editor.activeTool}`, val);
 
-      const defaultTool = localStorage.getItem('snagit_default_tool') || 'step';
+      const defaultTool = localStorage.getItem('snapflow_default_tool') || 'step';
       if (this.editor.activeTool === defaultTool) {
-        localStorage.setItem('snagit_default_size', val);
+        localStorage.setItem('snapflow_default_size', val);
         this.updateDefaultToolUI();
       }
 
@@ -973,9 +973,9 @@ class SnagitApp {
 
   async onImageMerged(combinedDataUrl, toastMessage = '✨ รวมภาพเรียบร้อยแล้ว!') {
     let record = null;
-    if (window.snagitAPI && window.snagitAPI.saveCaptureToHistory) {
+    if (window.snapflowAPI && window.snapflowAPI.saveCaptureToHistory) {
       try {
-        record = await window.snagitAPI.saveCaptureToHistory(combinedDataUrl);
+        record = await window.snapflowAPI.saveCaptureToHistory(combinedDataUrl);
       } catch (err) {
         console.warn('Error saving merged image:', err);
       }
@@ -1214,13 +1214,13 @@ class SnagitApp {
         const arrayBuf = await this.capture.recordedVideoBlob.arrayBuffer();
         const defaultName = `SnapFlow-Record-${new Date().toISOString().replace(/[:.]/g, '-')}.webm`;
 
-        if (window.snagitAPI && window.snagitAPI.saveFileDialog) {
-          const res = await window.snagitAPI.saveFileDialog({
+        if (window.snapflowAPI && window.snapflowAPI.saveFileDialog) {
+          const res = await window.snapflowAPI.saveFileDialog({
             defaultName,
             filters: [{ name: 'WebM Video', extensions: ['webm'] }]
           });
           if (!res.canceled && res.filePath) {
-            await window.snagitAPI.writeFile({
+            await window.snapflowAPI.writeFile({
               filePath: res.filePath,
               bufferArray: new Uint8Array(arrayBuf)
             });
@@ -1245,7 +1245,7 @@ class SnagitApp {
     const num = Math.max(8, Math.min(250, parseInt(size, 10) || 26));
     this.editor.fontSize = num;
     try {
-      localStorage.setItem('snagit_default_fontsize', num);
+      localStorage.setItem('snapflow_default_fontsize', num);
     } catch (_) { }
 
     const input = document.getElementById('input-font-size');
@@ -1347,8 +1347,8 @@ class SnagitApp {
       const shelfImg = document.querySelector(`.shelf-item[data-id="${item.id}"] img`);
       if (shelfImg) shelfImg.src = previewDataUrl;
 
-      if (window.snagitAPI && window.snagitAPI.updateCaptureInHistory) {
-        window.snagitAPI.updateCaptureInHistory({
+      if (window.snapflowAPI && window.snapflowAPI.updateCaptureInHistory) {
+        window.snapflowAPI.updateCaptureInHistory({
           id: item.id,
           dataUrl: previewDataUrl
         }).catch(err => console.warn('Update capture error:', err));
@@ -1420,9 +1420,9 @@ class SnagitApp {
     let newPinned = !item.pinned;
     let newPinnedAt = newPinned ? Date.now() : null;
 
-    if (window.snagitAPI && window.snagitAPI.togglePinCaptureInHistory) {
+    if (window.snapflowAPI && window.snapflowAPI.togglePinCaptureInHistory) {
       try {
-        const res = await window.snagitAPI.togglePinCaptureInHistory(id);
+        const res = await window.snapflowAPI.togglePinCaptureInHistory(id);
         if (res && res.success) {
           newPinned = !!res.pinned;
           newPinnedAt = res.pinnedAt || null;
@@ -1450,9 +1450,9 @@ class SnagitApp {
   }
 
   async loadCapturesHistory() {
-    if (window.snagitAPI && window.snagitAPI.getCapturesHistory) {
+    if (window.snapflowAPI && window.snapflowAPI.getCapturesHistory) {
       try {
-        const items = await window.snagitAPI.getCapturesHistory();
+        const items = await window.snapflowAPI.getCapturesHistory();
         this.shelfItems = (items || []).map(i => ({
           ...i,
           pinned: !!i.pinned,
@@ -1473,10 +1473,10 @@ class SnagitApp {
   }
 
   async reloadCapturesHistorySilent(targetId = null) {
-    if (!window.snagitAPI || !window.snagitAPI.getCapturesHistory) return;
+    if (!window.snapflowAPI || !window.snapflowAPI.getCapturesHistory) return;
     try {
       const prevMap = new Map(this.shelfItems.map(i => [i.id, i]));
-      const items = await window.snagitAPI.getCapturesHistory();
+      const items = await window.snapflowAPI.getCapturesHistory();
       this.shelfItems = (items || []).map(i => {
         const old = prevMap.get(i.id);
         return {
@@ -1507,9 +1507,9 @@ class SnagitApp {
     this.saveActiveShelfItemState();
 
     let record = null;
-    if (window.snagitAPI && window.snagitAPI.saveCaptureToHistory) {
+    if (window.snapflowAPI && window.snapflowAPI.saveCaptureToHistory) {
       try {
-        record = await window.snagitAPI.saveCaptureToHistory(dataUrl);
+        record = await window.snapflowAPI.saveCaptureToHistory(dataUrl);
       } catch (err) {
         console.warn('Error saving to history disk:', err);
       }
@@ -2031,8 +2031,8 @@ class SnagitApp {
     if (!confirm(`คุณต้องการลบภาพที่เลือกไว้ ${count} ภาพออกจากประวัติใช่หรือไม่?`)) return;
 
     const idsToDelete = Array.from(this.selectedShelfIds);
-    if (window.snagitAPI && window.snagitAPI.deleteCaptureFromHistory) {
-      await window.snagitAPI.deleteCaptureFromHistory(idsToDelete);
+    if (window.snapflowAPI && window.snapflowAPI.deleteCaptureFromHistory) {
+      await window.snapflowAPI.deleteCaptureFromHistory(idsToDelete);
     }
 
     const activeWasDeleted = this.activeShelfId && this.selectedShelfIds.has(this.activeShelfId);
@@ -2090,8 +2090,8 @@ class SnagitApp {
   }
 
   async deleteCaptureItem(id) {
-    if (window.snagitAPI && window.snagitAPI.deleteCaptureFromHistory) {
-      await window.snagitAPI.deleteCaptureFromHistory(id);
+    if (window.snapflowAPI && window.snapflowAPI.deleteCaptureFromHistory) {
+      await window.snapflowAPI.deleteCaptureFromHistory(id);
     }
     const idx = this.shelfItems.findIndex(i => i.id === id);
     if (idx !== -1) {
@@ -2120,8 +2120,8 @@ class SnagitApp {
     if (this.shelfItems.length === 0) return;
     if (!confirm('คุณต้องการลบประวัติภาพที่เคยแคปทั้งหมดใช่หรือไม่?')) return;
 
-    if (window.snagitAPI && window.snagitAPI.clearCapturesHistory) {
-      await window.snagitAPI.clearCapturesHistory();
+    if (window.snapflowAPI && window.snapflowAPI.clearCapturesHistory) {
+      await window.snapflowAPI.clearCapturesHistory();
     }
     this.shelfItems = [];
     this.activeShelfId = null;
@@ -2137,8 +2137,8 @@ class SnagitApp {
 
   async saveSpecificImageToFile(dataUrl) {
     const defaultName = `SnapFlow-Capture-${new Date().toISOString().replace(/[:.]/g, '-')}.png`;
-    if (window.snagitAPI && window.snagitAPI.saveFileDialog) {
-      const res = await window.snagitAPI.saveFileDialog({
+    if (window.snapflowAPI && window.snapflowAPI.saveFileDialog) {
+      const res = await window.snapflowAPI.saveFileDialog({
         defaultName,
         filters: [
           { name: 'PNG Image', extensions: ['png'] },
@@ -2147,7 +2147,7 @@ class SnagitApp {
         ]
       });
       if (!res.canceled && res.filePath) {
-        await window.snagitAPI.writeFile({ filePath: res.filePath, dataUrl });
+        await window.snapflowAPI.writeFile({ filePath: res.filePath, dataUrl });
         this.showToast('บันทึกรูปภาพเรียบร้อยแล้ว!');
       }
     } else {
@@ -2161,7 +2161,7 @@ class SnagitApp {
 
   // PIN IMAGE TO SCREEN (Always-On-Top Floating Window — Issue #5)
   async pinImageDataUrl(dataUrl, width = null, height = null) {
-    if (!dataUrl || !window.snagitAPI || !window.snagitAPI.pinImage) return;
+    if (!dataUrl || !window.snapflowAPI || !window.snapflowAPI.pinImage) return;
     let w = width;
     let h = height;
     if (!w || !h) {
@@ -2172,7 +2172,7 @@ class SnagitApp {
         im.src = dataUrl;
       });
     }
-    const res = await window.snagitAPI.pinImage({ dataUrl, width: w || 480, height: h || 320 });
+    const res = await window.snapflowAPI.pinImage({ dataUrl, width: w || 480, height: h || 320 });
     if (res && res.success) {
       const isEn = window.SnapFlowI18n && window.SnapFlowI18n.getLang() === 'en';
       this.showToast(isEn ? '📌 Image pinned on top! (Scroll to zoom • Esc to close)' : '📌 ปักหมุดภาพลอยบนหน้าจอแล้ว! (ลากข้ามจอได้ • Scroll ซูม • Esc ปิด)');
@@ -2188,7 +2188,7 @@ class SnagitApp {
     await this.pinImageDataUrl(dataUrl, this.editor.canvas.width, this.editor.canvas.height);
   }
 
-  // 9. COPY IMAGE TO CLIPBOARD (Instant Snagit Workflow)
+  // 9. COPY IMAGE TO CLIPBOARD (Instant SnapFlow Workflow)
   async copyImageToClipboard() {
     if (!this.editor.bgImage) {
       this.showToast('ยังไม่มีภาพใน Canvas ให้คัดลอก');
@@ -2197,8 +2197,8 @@ class SnagitApp {
 
     const dataUrl = this.editor.exportToDataURL('image/png');
 
-    if (window.snagitAPI && window.snagitAPI.copyImageToClipboard) {
-      const res = await window.snagitAPI.copyImageToClipboard(dataUrl);
+    if (window.snapflowAPI && window.snapflowAPI.copyImageToClipboard) {
+      const res = await window.snapflowAPI.copyImageToClipboard(dataUrl);
       if (res && res.success) {
         this.showToast('📋 คัดลอกรูปลง Clipboard แล้ว! (พร้อมกด Ctrl+V ในแอปอื่น)');
       } else {
@@ -2228,8 +2228,8 @@ class SnagitApp {
     const dataUrl = this.editor.exportToDataURL('image/png');
     const defaultName = `SnapFlow-Capture-${new Date().toISOString().replace(/[:.]/g, '-')}.png`;
 
-    if (window.snagitAPI && window.snagitAPI.saveFileDialog) {
-      const res = await window.snagitAPI.saveFileDialog({
+    if (window.snapflowAPI && window.snapflowAPI.saveFileDialog) {
+      const res = await window.snapflowAPI.saveFileDialog({
         defaultName,
         filters: [
           { name: 'PNG Image', extensions: ['png'] },
@@ -2239,7 +2239,7 @@ class SnagitApp {
       });
 
       if (!res.canceled && res.filePath) {
-        await window.snagitAPI.writeFile({
+        await window.snapflowAPI.writeFile({
           filePath: res.filePath,
           dataUrl: dataUrl
         });
@@ -2257,9 +2257,9 @@ class SnagitApp {
 
   // 11. HOTKEY SHORTCUTS SETTINGS & CONFIGURATION
   async loadShortcutsConfig() {
-    if (window.snagitAPI && window.snagitAPI.getShortcutsConfig) {
+    if (window.snapflowAPI && window.snapflowAPI.getShortcutsConfig) {
       try {
-        this.shortcutsConfig = await window.snagitAPI.getShortcutsConfig();
+        this.shortcutsConfig = await window.snapflowAPI.getShortcutsConfig();
         this.updateShortcutsTitlebarBadge();
       } catch (err) {
         console.warn('Error loading shortcuts config:', err);
@@ -2445,8 +2445,8 @@ class SnagitApp {
           openCombiner: combinerVal
         };
 
-        if (window.snagitAPI && window.snagitAPI.setShortcutsConfig) {
-          const res = await window.snagitAPI.setShortcutsConfig(newConfig);
+        if (window.snapflowAPI && window.snapflowAPI.setShortcutsConfig) {
+          const res = await window.snapflowAPI.setShortcutsConfig(newConfig);
           if (res && res.success) {
             this.shortcutsConfig = res.config;
             this.updateShortcutsTitlebarBadge();
@@ -2464,8 +2464,8 @@ class SnagitApp {
     if (btnReset) {
       btnReset.onclick = async () => {
         if (!confirm('คุณต้องการรีเซ็ตคีย์ลัดทั้งหมดกลับเป็นค่าเริ่มต้นใช่หรือไม่?')) return;
-        if (window.snagitAPI && window.snagitAPI.resetShortcutsConfig) {
-          const res = await window.snagitAPI.resetShortcutsConfig();
+        if (window.snapflowAPI && window.snapflowAPI.resetShortcutsConfig) {
+          const res = await window.snapflowAPI.resetShortcutsConfig();
           if (res && res.config) {
             this.shortcutsConfig = res.config;
             const cap = res.config.capture || res.config.captureScreen;
@@ -2505,7 +2505,7 @@ class SnagitApp {
     const wnSub = document.getElementById('whats-new-sub');
     const wnList = document.getElementById('whats-new-list');
 
-    if (!window.snagitAPI || !window.snagitAPI.getUpdateSettings) return;
+    if (!window.snapflowAPI || !window.snapflowAPI.getUpdateSettings) return;
 
     let pendingUpdatePayload = null;
     let currentVersionStr = '1.2.5';
@@ -2669,7 +2669,7 @@ class SnagitApp {
             }
             btn.disabled = true;
             btn.textContent = '⏳ กำลังสลับเวอร์ชัน...';
-            const res = await window.snagitAPI.applyAppUpdate({
+            const res = await window.snapflowAPI.applyAppUpdate({
               version: v.version,
               downloadUrl: v.downloadUrl || '',
               sha256: v.sha256 || '',
@@ -2690,7 +2690,7 @@ class SnagitApp {
 
     const refreshSettingsUI = async () => {
       try {
-        const s = await window.snagitAPI.getUpdateSettings();
+        const s = await window.snapflowAPI.getUpdateSettings();
         if (s) {
           currentVersionStr = s.currentVersion || currentVersionStr;
           if (badgeVer) badgeVer.textContent = `v${currentVersionStr}`;
@@ -2698,8 +2698,8 @@ class SnagitApp {
           if (inputRepo) inputRepo.value = s.repo || '';
           if (chkAuto) chkAuto.checked = !!s.autoUpdate;
         }
-        if (window.snagitAPI.getVersionHistory) {
-          const hist = await window.snagitAPI.getVersionHistory();
+        if (window.snapflowAPI.getVersionHistory) {
+          const hist = await window.snapflowAPI.getVersionHistory();
           if (hist) {
             localReleaseInfo = {
               currentVersion: hist.currentVersion || currentVersionStr,
@@ -2723,7 +2723,7 @@ class SnagitApp {
       }
       if (btnApply) btnApply.style.display = 'none';
 
-      const res = await window.snagitAPI.checkForUpdate();
+      const res = await window.snapflowAPI.checkForUpdate();
       if (!res) return;
 
       if (res.currentVersion) {
@@ -2786,7 +2786,7 @@ class SnagitApp {
         if (isSilentStartup) {
           if (res.autoUpdate && pendingUpdatePayload.downloadUrl) {
             this.showToast(`⚡ พบเวอร์ชันใหม่ v${res.latestVersion}! กำลัง Auto-Update อัตโนมัติ...`);
-            await window.snagitAPI.applyAppUpdate(pendingUpdatePayload);
+            await window.snapflowAPI.applyAppUpdate(pendingUpdatePayload);
           } else {
             this.showToast(`✨ พบเวอร์ชันใหม่ v${res.latestVersion}! พร้อมอัปเดตแล้ว`);
             // Pop open the updater modal automatically so the user is notified clearly on launch
@@ -2808,8 +2808,8 @@ class SnagitApp {
 
     // Auto-show Editor + Celebration Popup immediately after an update/rollback (or first launch of a new version)!
     try {
-      const postUpdateNotice = window.snagitAPI.consumePostUpdateNotice
-        ? await window.snagitAPI.consumePostUpdateNotice()
+      const postUpdateNotice = window.snapflowAPI.consumePostUpdateNotice
+        ? await window.snapflowAPI.consumePostUpdateNotice()
         : null;
       const lastSeenVer = localStorage.getItem('snapflow_last_seen_version') || '';
       if (postUpdateNotice) {
@@ -2847,7 +2847,7 @@ class SnagitApp {
     }
     if (btnSaveRepo) {
       btnSaveRepo.onclick = async () => {
-        const saved = await window.snagitAPI.saveUpdateSettings({
+        const saved = await window.snapflowAPI.saveUpdateSettings({
           repo: inputRepo ? inputRepo.value : '',
           autoUpdate: chkAuto ? chkAuto.checked : false
         });
@@ -2858,7 +2858,7 @@ class SnagitApp {
     }
     if (chkAuto) {
       chkAuto.onchange = async () => {
-        await window.snagitAPI.saveUpdateSettings({
+        await window.snapflowAPI.saveUpdateSettings({
           repo: inputRepo ? inputRepo.value : '',
           autoUpdate: chkAuto.checked
         });
@@ -2872,7 +2872,7 @@ class SnagitApp {
         if (!pendingUpdatePayload || !pendingUpdatePayload.downloadUrl) return;
         btnApply.disabled = true;
         btnApply.textContent = '⏳ กำลังสำรองเวอร์ชันเดิมและติดตั้งอัปเดต (ประมาณ 3 วินาที)...';
-        const res = await window.snagitAPI.applyAppUpdate(pendingUpdatePayload);
+        const res = await window.snapflowAPI.applyAppUpdate(pendingUpdatePayload);
         if (res && !res.success) {
           btnApply.disabled = false;
           btnApply.textContent = '🚀 ลองอัปเดตอีกครั้ง';
@@ -2895,7 +2895,7 @@ class SnagitApp {
     const snippetEl = document.getElementById('mcp-config-snippet');
     const btnCopy = document.getElementById('btn-copy-mcp-config');
 
-    if (!btnOpen || !modal || !window.snagitAPI || !window.snagitAPI.getMcpSetupInfo) return;
+    if (!btnOpen || !modal || !window.snapflowAPI || !window.snapflowAPI.getMcpSetupInfo) return;
 
     let lastSnippet = '';
 
@@ -2906,7 +2906,7 @@ class SnagitApp {
 
     const refreshMcpUI = async () => {
       try {
-        const info = await window.snagitAPI.getMcpSetupInfo();
+        const info = await window.snapflowAPI.getMcpSetupInfo();
         if (!info) return;
         lastSnippet = info.configSnippet || '';
         if (snippetEl) snippetEl.textContent = lastSnippet;
@@ -2954,7 +2954,7 @@ class SnagitApp {
             if (btn) {
               btn.onclick = async () => {
                 btn.disabled = true;
-                const res = await window.snagitAPI.installMcpClient(c.id);
+                const res = await window.snapflowAPI.installMcpClient(c.id);
                 btn.disabled = false;
                 if (res && res.success) {
                   this.showToast(isEn
@@ -2984,8 +2984,8 @@ class SnagitApp {
     if (btnCopy) {
       btnCopy.onclick = async () => {
         if (!lastSnippet) return;
-        if (window.snagitAPI.copyTextToClipboard) {
-          await window.snagitAPI.copyTextToClipboard(lastSnippet);
+        if (window.snapflowAPI.copyTextToClipboard) {
+          await window.snapflowAPI.copyTextToClipboard(lastSnippet);
         } else if (navigator.clipboard) {
           await navigator.clipboard.writeText(lastSnippet);
         }
@@ -3013,5 +3013,5 @@ class SnagitApp {
 
 // Bootstrap application on DOM ready
 window.addEventListener('DOMContentLoaded', () => {
-  window.app = new SnagitApp();
+  window.app = new SnapFlowApp();
 });

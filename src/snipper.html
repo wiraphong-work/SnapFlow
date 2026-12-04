@@ -147,10 +147,10 @@
     }
 
     /* =========================================================
-       SNAGIT SIGNATURE YELLOW/ORANGE SCROLLING ARROWS
+       SNAPFLOW SIGNATURE YELLOW/ORANGE SCROLLING ARROWS
        (Uses individual CSS `scale` & `translate` so hover NEVER conflicts!)
        ========================================================= */
-    .snagit-scroll-arrow {
+    .snapflow-scroll-arrow {
       position: absolute;
       display: flex;
       align-items: center;
@@ -170,14 +170,14 @@
       white-space: nowrap;
     }
 
-    .snagit-scroll-arrow:hover {
+    .snapflow-scroll-arrow:hover {
       background: linear-gradient(135deg, #FCD34D, #F59E0B);
       box-shadow: 0 8px 26px rgba(245, 158, 11, 0.65), 0 0 0 4px rgba(255, 255, 255, 0.55);
       scale: 1.06;
       animation-play-state: paused !important;
     }
 
-    .snagit-scroll-arrow svg {
+    .snapflow-scroll-arrow svg {
       width: 18px;
       height: 18px;
       stroke-width: 2.8;
@@ -210,7 +210,7 @@
       color: #FFFFFF;
     }
 
-    /* Selection-attached Snagit Arrows (shown on edges of selected box) */
+    /* Selection-attached SnapFlow Arrows (shown on edges of selected box) */
     .sel-arrow {
       position: absolute;
       width: 38px;
@@ -524,10 +524,10 @@
     <span><span class="banner-key">Esc</span> หรือคลิกขวาเพื่อยกเลิก</span>
   </div>
 
-  <!-- Full-Screen Snagit Scrolling Arrows (Before Dragging) -->
+  <!-- Full-Screen SnapFlow Scrolling Arrows (Before Dragging) -->
   <div id="fullscreen-arrows">
-    <button class="snagit-scroll-arrow" id="fs-arrow-down"
-      title="แคปทั้งหน้าจอพร้อมเลื่อนลงอัตโนมัติจนสุดหน้า (Snagit Vertical Scroll)">
+    <button class="snapflow-scroll-arrow" id="fs-arrow-down"
+      title="แคปทั้งหน้าจอพร้อมเลื่อนลงอัตโนมัติจนสุดหน้า (SnapFlow Vertical Scroll)">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor">
         <line x1="12" y1="4" x2="12" y2="20" />
         <polyline points="18 14 12 20 6 14" />
@@ -535,8 +535,8 @@
       <span>แคปเลื่อนลงทั้งจอ (↓)</span>
     </button>
 
-    <button class="snagit-scroll-arrow" id="fs-arrow-right"
-      title="แคปทั้งหน้าจอพร้อมเลื่อนไปทางขวาอัตโนมัติ (Snagit Horizontal Scroll)">
+    <button class="snapflow-scroll-arrow" id="fs-arrow-right"
+      title="แคปทั้งหน้าจอพร้อมเลื่อนไปทางขวาอัตโนมัติ (SnapFlow Horizontal Scroll)">
       <span>แคปเลื่อนไปขวา (→)</span>
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor">
         <line x1="4" y1="12" x2="20" y2="12" />
@@ -544,7 +544,7 @@
       </svg>
     </button>
 
-    <button class="snagit-scroll-arrow" id="fs-arrow-pano"
+    <button class="snapflow-scroll-arrow" id="fs-arrow-pano"
       title="โหมด Panoramic: ค่อยๆ เลื่อนหน้าจอเอง (ลง / ซ้าย-ขวา) แล้วระบบ Merge รวมภาพให้อัตโนมัติ">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor">
         <polyline points="15 3 21 3 21 9" />
@@ -556,21 +556,21 @@
     </button>
   </div>
 
-  <!-- Region-Edge Snagit Scrolling Arrows (Attached to Selection Box) -->
-  <button class="snagit-scroll-arrow sel-arrow" id="sel-arrow-down" title="แคปเฉพาะกรอบนี้พร้อมเลื่อนลงอัตโนมัติ (↓)">
+  <!-- Region-Edge SnapFlow Scrolling Arrows (Attached to Selection Box) -->
+  <button class="snapflow-scroll-arrow sel-arrow" id="sel-arrow-down" title="แคปเฉพาะกรอบนี้พร้อมเลื่อนลงอัตโนมัติ (↓)">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor">
       <line x1="12" y1="4" x2="12" y2="20" />
       <polyline points="18 14 12 20 6 14" />
     </svg>
   </button>
-  <button class="snagit-scroll-arrow sel-arrow" id="sel-arrow-right"
+  <button class="snapflow-scroll-arrow sel-arrow" id="sel-arrow-right"
     title="แคปเฉพาะกรอบนี้พร้อมเลื่อนไปขวาอัตโนมัติ (→)">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor">
       <line x1="4" y1="12" x2="20" y2="12" />
       <polyline points="14 6 20 12 14 18" />
     </svg>
   </button>
-  <button class="snagit-scroll-arrow sel-arrow pano-corner" id="sel-arrow-pano"
+  <button class="snapflow-scroll-arrow sel-arrow pano-corner" id="sel-arrow-pano"
     title="Panoramic: ค่อยๆ เลื่อนเมาส์ในกรอบนี้ด้วยตัวเอง แล้ว Merge รวมภาพ">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor">
       <polyline points="15 3 21 3 21 9" />
@@ -706,8 +706,8 @@
         clearInterval(panoPollTimer);
         panoPollTimer = null;
       }
-      if (window.snagitAPI && window.snagitAPI.stopContinuousScroll) {
-        window.snagitAPI.stopContinuousScroll().catch(() => {});
+      if (window.snapflowAPI && window.snapflowAPI.stopContinuousScroll) {
+        window.snapflowAPI.stopContinuousScroll().catch(() => {});
       }
       if (liveStream) {
         liveStream.getTracks().forEach(t => t.stop());
@@ -722,8 +722,8 @@
     function cancelSnip() {
       isLiveCancelled = true;
       cleanupLiveMedia();
-      if (window.snagitAPI && window.snagitAPI.cancelSnip) {
-        window.snagitAPI.cancelSnip();
+      if (window.snapflowAPI && window.snapflowAPI.cancelSnip) {
+        window.snapflowAPI.cancelSnip();
       }
     }
 
@@ -822,15 +822,15 @@
     async function init() {
       resizeCanvas();
 
-      if (window.snagitAPI && window.snagitAPI.onLiveScrollCommand) {
-        window.snagitAPI.onLiveScrollCommand((cmd) => {
+      if (window.snapflowAPI && window.snapflowAPI.onLiveScrollCommand) {
+        window.snapflowAPI.onLiveScrollCommand((cmd) => {
           if (cmd === 'cancel') cancelSnip();
           else if (cmd === 'finish') finishLiveStitch();
         });
       }
 
-      if (window.snagitAPI && window.snagitAPI.onCrossDragUpdate) {
-        window.snagitAPI.onCrossDragUpdate((payload) => {
+      if (window.snapflowAPI && window.snapflowAPI.onCrossDragUpdate) {
+        window.snapflowAPI.onCrossDragUpdate((payload) => {
           if (uiState === 'live') return;
           if (!payload || !payload.active) {
             crossDragRemote = null;
@@ -861,8 +861,8 @@
         });
       }
 
-      if (window.snagitAPI && window.snagitAPI.getSnipData) {
-        const snipData = await window.snagitAPI.getSnipData();
+      if (window.snapflowAPI && window.snapflowAPI.getSnipData) {
+        const snipData = await window.snapflowAPI.getSnipData();
         if (snipData && ((snipData.displays && snipData.displays.length > 0) || (snipData.image && snipData.image.length > 50))) {
           scaleFactor = snipData.scale || 1;
           screenBounds = snipData.bounds || { x: 0, y: 0, width: cssWidth, height: cssHeight };
@@ -1003,7 +1003,7 @@
           ctx.drawImage(fullImg, 0, 0, w, h);
           ctx.restore();
 
-          // Snagit Selection Border
+          // SnapFlow Selection Border
           ctx.save();
           ctx.strokeStyle = uiState === 'selected' ? '#FFB300' : '#0066FF';
           ctx.lineWidth = 2;
@@ -1068,7 +1068,7 @@
           ctx.restore();
         }
       } else {
-        // Snagit Smart Auto-Detect Region highlight on hover (before dragging!)
+        // SnapFlow Smart Auto-Detect Region highlight on hover (before dragging!)
         if (hoveredAutoRegion && hoveredAutoRegion.w > 12 && hoveredAutoRegion.h > 12) {
           const { x: hx, y: hy, w: hw, h: hh, title: hTitle } = hoveredAutoRegion;
           ctx.save();
@@ -1086,7 +1086,7 @@
           ctx.strokeRect(hx + 1.5, hy + 1.5, Math.max(1, hw - 3), Math.max(1, hh - 3));
           ctx.shadowBlur = 0;
 
-          // Subtle inner dashed frame for crisp Snagit look
+          // Subtle inner dashed frame for crisp SnapFlow look
           ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
           ctx.lineWidth = 1;
           ctx.setLineDash([6, 4]);
@@ -1185,8 +1185,8 @@
       const cropCtx = cropCanvas.getContext('2d');
       cropCtx.drawImage(fullImg, cropSrcX, cropSrcY, cropSrcW, cropSrcH, 0, 0, cropSrcW, cropSrcH);
       const croppedDataUrl = cropCanvas.toDataURL('image/png');
-      if (window.snagitAPI && window.snagitAPI.finishSnip) {
-        await window.snagitAPI.finishSnip(croppedDataUrl);
+      if (window.snapflowAPI && window.snapflowAPI.finishSnip) {
+        await window.snapflowAPI.finishSnip(croppedDataUrl);
       }
     }
 
@@ -1233,8 +1233,8 @@
       })));
 
       const stitchedDataUrl = outCanvas.toDataURL('image/png');
-      if (window.snagitAPI && window.snagitAPI.finishSnip) {
-        await window.snagitAPI.finishSnip(stitchedDataUrl);
+      if (window.snapflowAPI && window.snapflowAPI.finishSnip) {
+        await window.snapflowAPI.finishSnip(stitchedDataUrl);
       }
     }
 
@@ -1388,8 +1388,8 @@
       let physCenterX = Math.round(centerDipX * liveScale);
       let physCenterY = Math.round(centerDipY * liveScale);
 
-      if (window.snagitAPI && window.snagitAPI.enterLiveScrollMode) {
-        const enterRes = await window.snagitAPI.enterLiveScrollMode({
+      if (window.snapflowAPI && window.snapflowAPI.enterLiveScrollMode) {
+        const enterRes = await window.snapflowAPI.enterLiveScrollMode({
           centerX: centerDipX,
           centerY: centerDipY,
           isDip: true,
@@ -1444,7 +1444,7 @@
         return;
       }
 
-      stitcher = new SnagitStitcher(workCanvas.width, workCanvas.height, mode);
+      stitcher = new SnapFlowStitcher(workCanvas.width, workCanvas.height, mode);
       stitcher.initFirstFrame(workCanvas);
       stitcher.renderPreview(previewCanvas);
       hudDimsLabel.textContent = `${stitcher.totalStitchedWidth} × ${stitcher.totalStitchedHeight} px`;
@@ -1487,8 +1487,8 @@
       let scrollStrategy = 0;
       const maxStrategy = direction === 'horizontal' ? 2 : 1;
 
-      if (window.snagitAPI && window.snagitAPI.startContinuousScroll) {
-        await window.snagitAPI.startContinuousScroll({
+      if (window.snapflowAPI && window.snapflowAPI.startContinuousScroll) {
+        await window.snapflowAPI.startContinuousScroll({
           x: physX,
           y: physY,
           direction,
@@ -1555,8 +1555,8 @@
           if (!hasEverMoved && rawIdleMs > 750 && scrollStrategy < maxStrategy) {
             scrollStrategy++;
             lastRawMotionTime = now;
-            if (window.snagitAPI && window.snagitAPI.startContinuousScroll) {
-              await window.snagitAPI.startContinuousScroll({
+            if (window.snapflowAPI && window.snapflowAPI.startContinuousScroll) {
+              await window.snapflowAPI.startContinuousScroll({
                 x: physX,
                 y: physY,
                 direction,
@@ -1571,8 +1571,8 @@
           // (handles lazy-loaded feeds or containers that pause briefly at section boundaries)
           if (rawIdleMs > 1100 && !sentEndNudge && (now - loopStartTime > 1200)) {
             sentEndNudge = true;
-            if (window.snagitAPI && window.snagitAPI.sendScrollStep) {
-              await window.snagitAPI.sendScrollStep({
+            if (window.snapflowAPI && window.snapflowAPI.sendScrollStep) {
+              await window.snapflowAPI.sendScrollStep({
                 x: physX,
                 y: physY,
                 direction,
@@ -1635,8 +1635,8 @@
         clearInterval(panoPollTimer);
         panoPollTimer = null;
       }
-      if (window.snagitAPI && window.snagitAPI.stopContinuousScroll) {
-        await window.snagitAPI.stopContinuousScroll().catch(() => {});
+      if (window.snapflowAPI && window.snapflowAPI.stopContinuousScroll) {
+        await window.snapflowAPI.stopContinuousScroll().catch(() => {});
       }
       hudStatusMsg.className = 'hud-status-text';
       hudStatusMsg.textContent = '⏳ กำลังประมวลผลรวมภาพความละเอียดสูง...';
@@ -1646,8 +1646,8 @@
       const mergedDataUrl = stitcher.finalize(finalCrop);
       cleanupLiveMedia();
 
-      if (mergedDataUrl && window.snagitAPI && window.snagitAPI.finishSnip) {
-        await window.snagitAPI.finishSnip(mergedDataUrl);
+      if (mergedDataUrl && window.snapflowAPI && window.snapflowAPI.finishSnip) {
+        await window.snapflowAPI.finishSnip(mergedDataUrl);
       } else {
         cancelSnip();
       }
@@ -1658,7 +1658,7 @@
     // =========================================================
     function isEventOnOverlayControls(e) {
       return !!(
-        e.target.closest('.snagit-scroll-arrow') ||
+        e.target.closest('.snapflow-scroll-arrow') ||
         e.target.closest('#selection-toolbar') ||
         e.target.closest('#live-stitch-hud')
       );
@@ -1679,8 +1679,8 @@
         );
         if (overHud !== hudInteractiveState) {
           hudInteractiveState = overHud;
-          if (window.snagitAPI && window.snagitAPI.setSnipperMouseIgnore) {
-            window.snagitAPI.setSnipperMouseIgnore(!overHud);
+          if (window.snapflowAPI && window.snapflowAPI.setSnipperMouseIgnore) {
+            window.snapflowAPI.setSnipperMouseIgnore(!overHud);
           }
         }
         return;
@@ -1688,7 +1688,7 @@
 
       if (uiState === 'dragging') {
         // When cross-drag broadcaster isn't available, fall back to local mouse coords
-        if (!window.snagitAPI || !window.snagitAPI.startCrossDrag) {
+        if (!window.snapflowAPI || !window.snapflowAPI.startCrossDrag) {
           if (!dragHasMoved && Math.hypot(currentX - startX, currentY - startY) > 7) {
             dragHasMoved = true;
           }
@@ -1752,16 +1752,16 @@
       selRect = { x: startX, y: startY, w: 0, h: 0 };
       magnifier.style.display = 'none';
 
-      if (window.snagitAPI && window.snagitAPI.startCrossDrag) {
-        window.snagitAPI.startCrossDrag().catch(() => {});
+      if (window.snapflowAPI && window.snapflowAPI.startCrossDrag) {
+        window.snapflowAPI.startCrossDrag().catch(() => {});
       }
       render();
     });
 
     async function completePointerDrag(e) {
       if (uiState !== 'dragging') {
-        if (crossDragRemote && crossDragRemote.active && window.snagitAPI && window.snagitAPI.finishCrossDrag) {
-          const dragRes = await window.snagitAPI.finishCrossDrag().catch(() => null);
+        if (crossDragRemote && crossDragRemote.active && window.snapflowAPI && window.snapflowAPI.finishCrossDrag) {
+          const dragRes = await window.snapflowAPI.finishCrossDrag().catch(() => null);
           crossDragRemote = null;
           if (dragRes && dragRes.moved && dragRes.spanning && Array.isArray(dragRes.slices) && dragRes.slices.length > 1) {
             await finishCrossMonitorCrop(dragRes.globalRect, dragRes.slices);
@@ -1775,14 +1775,14 @@
       }
 
       let dragRes = null;
-      if (window.snagitAPI && window.snagitAPI.finishCrossDrag) {
-        try { dragRes = await window.snagitAPI.finishCrossDrag(); } catch (_) { }
+      if (window.snapflowAPI && window.snapflowAPI.finishCrossDrag) {
+        try { dragRes = await window.snapflowAPI.finishCrossDrag(); } catch (_) { }
       }
       crossDragRemote = null;
 
       const didMove = dragRes ? !!dragRes.moved : dragHasMoved;
 
-      // Case 1: Single click (no drag) -> Instant Snagit Auto-Detect Capture of the highlighted window/panel!
+      // Case 1: Single click (no drag) -> Instant SnapFlow Auto-Detect Capture of the highlighted window/panel!
       if (!didMove && hoveredAutoRegion && hoveredAutoRegion.w > 20 && hoveredAutoRegion.h > 20) {
         selRect = {
           x: hoveredAutoRegion.x,
@@ -1849,8 +1849,8 @@
     window.addEventListener('pointerup', completePointerDrag);
     window.addEventListener('pointercancel', () => {
       if (uiState === 'dragging') {
-        if (window.snagitAPI && window.snagitAPI.cancelCrossDrag) {
-          window.snagitAPI.cancelCrossDrag();
+        if (window.snapflowAPI && window.snapflowAPI.cancelCrossDrag) {
+          window.snapflowAPI.cancelCrossDrag();
         }
         resetToIdle();
       }
@@ -1871,12 +1871,12 @@
       render();
     }
 
-    // Wire Fullscreen Snagit Arrows
+    // Wire Fullscreen SnapFlow Arrows
     fsArrowDown.onclick = (e) => { e.stopPropagation(); startLiveCaptureMode('vertical', true); };
     fsArrowRight.onclick = (e) => { e.stopPropagation(); startLiveCaptureMode('horizontal', true); };
     fsArrowPano.onclick = (e) => { e.stopPropagation(); startLiveCaptureMode('panoramic', true); };
 
-    // Wire Region-Edge Snagit Arrows
+    // Wire Region-Edge SnapFlow Arrows
     selArrowDown.onclick = (e) => { e.stopPropagation(); startLiveCaptureMode('vertical', false); };
     selArrowRight.onclick = (e) => { e.stopPropagation(); startLiveCaptureMode('horizontal', false); };
     selArrowPano.onclick = (e) => { e.stopPropagation(); startLiveCaptureMode('panoramic', false); };

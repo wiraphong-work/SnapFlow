@@ -1,10 +1,10 @@
 /**
  * ==========================================================
- * SNAGIT STUDIO - SCREEN CAPTURE & VIDEO RECORDING ENGINE
+ * SNAPFLOW - SCREEN CAPTURE & VIDEO RECORDING ENGINE
  * ==========================================================
  */
 
-class SnagitCapture {
+class SnapFlowCapture {
   constructor(appInstance) {
     this.app = appInstance;
     this.editor = appInstance.editor;
@@ -28,8 +28,8 @@ class SnagitCapture {
     this.setupSnipOverlayEvents();
     this.setupHudButtons();
 
-    if (window.snagitAPI && window.snagitAPI.onRecorderHudAction) {
-      window.snagitAPI.onRecorderHudAction((action) => {
+    if (window.snapflowAPI && window.snapflowAPI.onRecorderHudAction) {
+      window.snapflowAPI.onRecorderHudAction((action) => {
         if (action === 'stop') {
           this.stopRecording();
         } else if (action === 'toggle-pause') {
@@ -50,8 +50,8 @@ class SnagitCapture {
 
     try {
       let sources = [];
-      if (window.snagitAPI && window.snagitAPI.getSources) {
-        sources = await window.snagitAPI.getSources(['screen', 'window']);
+      if (window.snapflowAPI && window.snapflowAPI.getSources) {
+        sources = await window.snapflowAPI.getSources(['screen', 'window']);
       } else {
         // Fallback for browser testing if not in Electron
         const stream = await navigator.mediaDevices.getDisplayMedia({ video: true });
@@ -138,8 +138,8 @@ class SnagitCapture {
   // 2. CAPTURE ENTIRE SCREEN IMMEDIATELY
   async captureQuickFullscreen() {
     try {
-      if (window.snagitAPI && window.snagitAPI.getSources) {
-        const sources = await window.snagitAPI.getSources(['screen']);
+      if (window.snapflowAPI && window.snapflowAPI.getSources) {
+        const sources = await window.snapflowAPI.getSources(['screen']);
         if (sources.length > 0) {
           await this.captureSourceById(sources[0].id);
         }
@@ -156,9 +156,9 @@ class SnagitCapture {
   // 3. CAPTURE SOURCE BY ELECTRON SOURCE ID
   async captureSourceById(sourceId) {
     try {
-      // Hide Snagit window so it doesn't appear in the screenshot
-      if (window.snagitAPI && window.snagitAPI.hideWindow) {
-        await window.snagitAPI.hideWindow();
+      // Hide SnapFlow window so it doesn't appear in the screenshot
+      if (window.snapflowAPI && window.snapflowAPI.hideWindow) {
+        await window.snapflowAPI.hideWindow();
       }
 
       const stream = await navigator.mediaDevices.getUserMedia({
@@ -175,17 +175,17 @@ class SnagitCapture {
 
       const dataUrl = await this.captureStreamFrame(stream);
 
-      // Restore Snagit window
-      if (window.snagitAPI && window.snagitAPI.showWindow) {
-        window.snagitAPI.showWindow();
+      // Restore SnapFlow window
+      if (window.snapflowAPI && window.snapflowAPI.showWindow) {
+        window.snapflowAPI.showWindow();
       }
 
       if (dataUrl) {
         this.app.onNewCapture(dataUrl);
       }
     } catch (err) {
-      if (window.snagitAPI && window.snagitAPI.showWindow) {
-        window.snagitAPI.showWindow();
+      if (window.snapflowAPI && window.snapflowAPI.showWindow) {
+        window.snapflowAPI.showWindow();
       }
       console.error('Capture source error:', err);
       this.app.showToast('ไม่สามารถจับภาพได้: ' + err.message);
@@ -221,8 +221,8 @@ class SnagitCapture {
   // 4. INTERACTIVE DESKTOP REGION SNIP, AUTO-SCROLL & PANORAMIC
   async startDesktopSnip(mode = 'all-in-one') {
     try {
-      if (window.snagitAPI && window.snagitAPI.startDesktopSnip) {
-        const res = await window.snagitAPI.startDesktopSnip(mode);
+      if (window.snapflowAPI && window.snapflowAPI.startDesktopSnip) {
+        const res = await window.snapflowAPI.startDesktopSnip(mode);
         if (res && res.error) {
           this.app.showToast('เกิดข้อผิดพลาด: ' + res.error);
         }
@@ -344,16 +344,16 @@ class SnagitCapture {
   async startRecording() {
     try {
       // Hide Editor & show Floating Desktop Recorder Bar (excluded from video capture!)
-      const hasFloatingHud = !!(window.snagitAPI && window.snagitAPI.showRecorderHud);
+      const hasFloatingHud = !!(window.snapflowAPI && window.snapflowAPI.showRecorderHud);
       if (hasFloatingHud) {
-        await window.snagitAPI.showRecorderHud();
+        await window.snapflowAPI.showRecorderHud();
       }
 
       let videoStream;
-      if (window.snagitAPI && window.snagitAPI.getSources) {
-        const sources = await window.snagitAPI.getSources(['screen']);
+      if (window.snapflowAPI && window.snapflowAPI.getSources) {
+        const sources = await window.snapflowAPI.getSources(['screen']);
         if (!sources || sources.length === 0) {
-          if (window.snagitAPI.hideRecorderHud) await window.snagitAPI.hideRecorderHud();
+          if (window.snapflowAPI.hideRecorderHud) await window.snapflowAPI.hideRecorderHud();
           this.app.showToast('ไม่พบหน้าจอสำหรับบันทึก');
           return;
         }
@@ -444,7 +444,7 @@ class SnagitCapture {
       if (recordBtn) recordBtn.classList.add('recording');
       if (recordBtnText) recordBtnText.textContent = 'Stop Recording';
       // Only show in-window HUD if Electron floating desktop HUD is unavailable
-      if (hud) hud.style.display = (window.snagitAPI && window.snagitAPI.showRecorderHud) ? 'none' : 'flex';
+      if (hud) hud.style.display = (window.snapflowAPI && window.snapflowAPI.showRecorderHud) ? 'none' : 'flex';
       if (hudStatus) hudStatus.textContent = 'REC';
       if (hudDot) hudDot.style.animation = '';
       if (pauseBtn) {
@@ -453,14 +453,14 @@ class SnagitCapture {
       }
 
       this.startTimer();
-      if (window.snagitAPI && window.snagitAPI.updateRecorderHudState) {
-        window.snagitAPI.updateRecorderHudState({ timerText: '00:00', paused: false });
+      if (window.snapflowAPI && window.snapflowAPI.updateRecorderHudState) {
+        window.snapflowAPI.updateRecorderHudState({ timerText: '00:00', paused: false });
       }
       this.app.showToast('เริ่มบันทึกวิดีโอหน้าจอแล้ว...');
     } catch (err) {
       console.error('Failed to start recording:', err);
-      if (window.snagitAPI && window.snagitAPI.hideRecorderHud) {
-        await window.snagitAPI.hideRecorderHud();
+      if (window.snapflowAPI && window.snapflowAPI.hideRecorderHud) {
+        await window.snapflowAPI.hideRecorderHud();
       }
       this.app.showToast('ไม่สามารถบันทึกวิดีโอได้: ' + err.message);
       this.stopRecording();
@@ -530,10 +530,10 @@ class SnagitCapture {
       this.app.showToast('บันทึกวิดีโอต่อแล้ว');
     }
 
-    if (window.snagitAPI && window.snagitAPI.updateRecorderHudState) {
+    if (window.snapflowAPI && window.snapflowAPI.updateRecorderHudState) {
       const mins = Math.floor(this.recordSeconds / 60).toString().padStart(2, '0');
       const secs = (this.recordSeconds % 60).toString().padStart(2, '0');
-      window.snagitAPI.updateRecorderHudState({
+      window.snapflowAPI.updateRecorderHudState({
         timerText: `${mins}:${secs}`,
         paused: this.isPaused
       });
@@ -554,8 +554,8 @@ class SnagitCapture {
         const secs = (this.recordSeconds % 60).toString().padStart(2, '0');
         const txt = `${mins}:${secs}`;
         if (timerElem) timerElem.textContent = txt;
-        if (window.snagitAPI && window.snagitAPI.updateRecorderHudState) {
-          window.snagitAPI.updateRecorderHudState({ timerText: txt, paused: false });
+        if (window.snapflowAPI && window.snapflowAPI.updateRecorderHudState) {
+          window.snapflowAPI.updateRecorderHudState({ timerText: txt, paused: false });
         }
       }
     }, 1000);
@@ -569,8 +569,8 @@ class SnagitCapture {
   }
 
   async onRecordingStopped() {
-    if (window.snagitAPI && window.snagitAPI.hideRecorderHud) {
-      await window.snagitAPI.hideRecorderHud();
+    if (window.snapflowAPI && window.snapflowAPI.hideRecorderHud) {
+      await window.snapflowAPI.hideRecorderHud();
     }
     if (!this.recordedChunks || this.recordedChunks.length === 0) {
       this.app.showToast('ไม่มีข้อมูลวิดีโอที่บันทึก');

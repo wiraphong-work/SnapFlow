@@ -5,7 +5,12 @@ import { DatabaseSync } from 'node:sqlite';
 
 export function getSnapFlowUserDataDir() {
   const appData = process.env.APPDATA || path.join(os.homedir(), 'AppData', 'Roaming');
-  return path.join(appData, 'SnagitStudio');
+  const primaryDir = path.join(appData, 'SnapFlow');
+  const legacyDir = path.join(appData, 'SnagitStudio');
+  if (fs.existsSync(primaryDir) || !fs.existsSync(legacyDir)) {
+    return primaryDir;
+  }
+  return legacyDir;
 }
 
 export function getCapturesDir() {

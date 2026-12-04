@@ -1,7 +1,6 @@
 # Runtime, dependencies & large build output
 node_modules/
 dist/
-docs/
 sample-screenshot.jpg
 test-boot.js
 

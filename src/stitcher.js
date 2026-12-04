@@ -1,12 +1,12 @@
 /**
  * ==========================================================
- * SNAGIT STUDIO - SCROLLING & PANORAMIC STITCHING ENGINE
+ * SNAPFLOW - SCROLLING & PANORAMIC STITCHING ENGINE
  * Pixel-accurate 1D/2D translation estimation, sticky header/footer
  * suppression, scrollbar masking, and live panoramic compositing.
  * ==========================================================
  */
 
-class SnagitStitcher {
+class SnapFlowStitcher {
   /**
    * @param {number} width - Frame width in physical pixels
    * @param {number} height - Frame height in physical pixels
@@ -1076,8 +1076,8 @@ class SnagitStitcher {
 }
 
 if (typeof window !== 'undefined') {
-  window.SnagitStitcher = SnagitStitcher;
+  window.SnapFlowStitcher = SnapFlowStitcher;
 }
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = SnagitStitcher;
+  module.exports = SnapFlowStitcher;
 }

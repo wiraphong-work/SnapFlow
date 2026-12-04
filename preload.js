@@ -1,6 +1,6 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
-contextBridge.exposeInMainWorld('snagitAPI', {
+contextBridge.exposeInMainWorld('snapflowAPI', {
   isElectron: true,
   // Window actions
   minimize: () => ipcRenderer.invoke('window-minimize'),
@@ -54,7 +54,7 @@ contextBridge.exposeInMainWorld('snagitAPI', {
     ipcRenderer.on('recorder-hud-action-forward', (event, action) => callback(action));
   },
 
-  // Snagit OneClick Floating Edge Widget ("ติ่งลัดขอบจอ")
+  // SnapFlow OneClick Floating Edge Widget ("ติ่งลัดขอบจอ")
   getWidgetConfig: () => ipcRenderer.invoke('get-widget-config'),
   setWidgetEnabled: (enabled) => ipcRenderer.invoke('set-widget-enabled', enabled),
   setWidgetInteractive: (interactive) => ipcRenderer.send('set-widget-interactive', interactive),

@@ -1,6 +1,6 @@
 /**
  * ==========================================================
- * SNAGIT STUDIO - ANNOTATION MODELS & VECTOR RENDERING
+ * SNAPFLOW - ANNOTATION MODELS & VECTOR RENDERING
  * ==========================================================
  */
 
@@ -26,7 +26,7 @@ class AnnotationItem {
   translate(dx, dy) {}
 }
 
-// 1. STEP COUNTER BADGE (Snagit Signature Tool)
+// 1. STEP COUNTER BADGE (SnapFlow Signature Tool)
 class StepAnnotation extends AnnotationItem {
   constructor(x, y, number, options = {}) {
     super('step', options);
@@ -183,7 +183,7 @@ class ArrowAnnotation extends AnnotationItem {
   }
 }
 
-// 3. CALLOUT SPEECH BUBBLE (Snagit Style: Smart Dynamic Tail & Interactive Handles)
+// 3. CALLOUT SPEECH BUBBLE (SnapFlow Style: Smart Dynamic Tail & Interactive Handles)
 class CalloutAnnotation extends AnnotationItem {
   constructor(x, y, width, height, text, options = {}) {
     super('callout', options);
@@ -388,7 +388,7 @@ class CalloutAnnotation extends AnnotationItem {
       ctx.restore();
     }
 
-    // Selected visual handles (Snagit 8-point handles + rotation handle + tail target)
+    // Selected visual handles (SnapFlow 8-point handles + rotation handle + tail target)
     if (this.selected) {
       draw8BoxHandles(ctx, x, y, w, h, { centerAnchor: true, rotationHandle: true });
 
@@ -784,7 +784,7 @@ class BlurAnnotation extends AnnotationItem {
   }
 }
 
-// 8. MAGNIFY LOUPE ANNOTATION (Snagit Signature Tool)
+// 8. MAGNIFY LOUPE ANNOTATION (SnapFlow Signature Tool)
 class MagnifyAnnotation extends AnnotationItem {
   constructor(cx, cy, radius, options = {}) {
     super('magnify', options);
@@ -1097,7 +1097,7 @@ function draw8BoxHandles(ctx, x, y, w, h, options = {}) {
     ctx.restore();
   }
 
-  // Rotation Handle at top center (Green pin Snagit style)
+  // Rotation Handle at top center (Green pin SnapFlow style)
   if (options.rotationHandle) {
     const mx = x + w / 2;
     const rotY = y - 22;

@@ -163,8 +163,8 @@
     function applyPinScale(nextScale) {
       scale = Math.max(0.25, Math.min(3.0, nextScale));
       updateZoomLabel();
-      if (window.snagitAPI && window.snagitAPI.resizePinWindow) {
-        window.snagitAPI.resizePinWindow({
+      if (window.snapflowAPI && window.snapflowAPI.resizePinWindow) {
+        window.snapflowAPI.resizePinWindow({
           pinId,
           width: Math.max(140, Math.round(baseW * scale) + 16),
           height: Math.max(100, Math.round(baseH * scale) + 16)
@@ -172,8 +172,8 @@
       }
     }
 
-    if (window.snagitAPI && window.snagitAPI.onPinImageData) {
-      window.snagitAPI.onPinImageData((payload) => {
+    if (window.snapflowAPI && window.snapflowAPI.onPinImageData) {
+      window.snapflowAPI.onPinImageData((payload) => {
         if (!payload || !payload.dataUrl) return;
         pinId = payload.pinId || '';
         dataUrl = payload.dataUrl;
@@ -185,8 +185,8 @@
       });
     }
 
-    if (window.snagitAPI && window.snagitAPI.getLanguage) {
-      window.snagitAPI.getLanguage().then((lang) => {
+    if (window.snapflowAPI && window.snapflowAPI.getLanguage) {
+      window.snapflowAPI.getLanguage().then((lang) => {
         if (lang === 'en') {
           hintEl.textContent = 'Drag across screens • Scroll to zoom • Esc to close';
         }
@@ -210,8 +210,8 @@
     };
 
     document.getElementById('btn-copy').onclick = async () => {
-      if (dataUrl && window.snagitAPI && window.snagitAPI.copyImageToClipboard) {
-        await window.snagitAPI.copyImageToClipboard(dataUrl);
+      if (dataUrl && window.snapflowAPI && window.snapflowAPI.copyImageToClipboard) {
+        await window.snapflowAPI.copyImageToClipboard(dataUrl);
         const btn = document.getElementById('btn-copy');
         btn.textContent = '✅';
         setTimeout(() => { btn.textContent = '📋'; }, 1100);
@@ -223,8 +223,8 @@
     };
 
     const closePin = () => {
-      if (window.snagitAPI && window.snagitAPI.closePinWindow) {
-        window.snagitAPI.closePinWindow(pinId);
+      if (window.snapflowAPI && window.snapflowAPI.closePinWindow) {
+        window.snapflowAPI.closePinWindow(pinId);
       } else {
         window.close();
       }

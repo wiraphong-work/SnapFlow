@@ -195,8 +195,8 @@
     const pauseLabel = document.getElementById('pause-label');
     const btnStop = document.getElementById('btn-stop');
 
-    if (window.snagitAPI && window.snagitAPI.onRecorderHudState) {
-      window.snagitAPI.onRecorderHudState((state) => {
+    if (window.snapflowAPI && window.snapflowAPI.onRecorderHudState) {
+      window.snapflowAPI.onRecorderHudState((state) => {
         if (!state) return;
         if (state.timerText) {
           recTimer.textContent = state.timerText;
@@ -216,14 +216,14 @@
     }
 
     btnPause.onclick = () => {
-      if (window.snagitAPI && window.snagitAPI.sendRecorderHudAction) {
-        window.snagitAPI.sendRecorderHudAction('toggle-pause');
+      if (window.snapflowAPI && window.snapflowAPI.sendRecorderHudAction) {
+        window.snapflowAPI.sendRecorderHudAction('toggle-pause');
       }
     };
 
     btnStop.onclick = () => {
-      if (window.snagitAPI && window.snagitAPI.sendRecorderHudAction) {
-        window.snagitAPI.sendRecorderHudAction('stop');
+      if (window.snapflowAPI && window.snapflowAPI.sendRecorderHudAction) {
+        window.snapflowAPI.sendRecorderHudAction('stop');
       }
     };
   </script>
