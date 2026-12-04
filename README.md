@@ -13,6 +13,7 @@
   <a href="https://github.com/wiraphong-work/SnapFlow/releases/latest"><img src="https://img.shields.io/github/v/release/wiraphong-work/SnapFlow?style=for-the-badge&color=10b981" alt="Latest Release" /></a>
   <a href="https://snapflow.work/#downloads"><img src="https://img.shields.io/github/downloads/wiraphong-work/SnapFlow/total?style=for-the-badge&color=6366f1" alt="Total Downloads" /></a>
   <img src="https://img.shields.io/badge/Platform-Windows%2064--bit-0078D6?style=for-the-badge&logo=windows&logoColor=white" alt="Windows 64-bit" />
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-f59e0b?style=for-the-badge" alt="MIT License" /></a>
 </p>
 
 # SnapFlow
@@ -81,3 +82,9 @@ Connect your AI assistant in 1 click from **`🤖 AI / MCP`** inside SnapFlow:
 ## 🐞 Feedback & Issues
 
 Found a bug or have a feature idea? Open an issue on [GitHub Issues](https://github.com/wiraphong-work/SnapFlow/issues/new).
+
+---
+
+## 📄 License
+
+Released under the [MIT License](LICENSE) © 2026 [wiraphong-work](https://github.com/wiraphong-work).
