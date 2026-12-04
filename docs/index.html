@@ -214,10 +214,14 @@
             <span class="meta-sep">•</span>
             <span id="hero-meta-date">2026-12-04</span>
             <span class="meta-sep">•</span>
-            <span id="hero-meta-downloads">⬇️ 19+</span>
+            <span id="hero-meta-downloads">⬇️ โหลดรวม 21 ครั้ง</span>
           </div>
 
           <div class="hero-stats">
+            <div class="stat-pill stat-highlight">
+              <span class="stat-value stat-dl-num" id="hero-stat-downloads">21</span>
+              <span class="stat-label" data-i18n="stat.downloads">ยอดดาวน์โหลดรวม</span>
+            </div>
             <div class="stat-pill">
               <span class="stat-value">1-Click</span>
               <span class="stat-label" data-i18n="stat.autodetect">Auto-Detect กรอบ</span>
@@ -229,10 +233,6 @@
             <div class="stat-pill">
               <span class="stat-value">14 Tools</span>
               <span class="stat-label" data-i18n="stat.mcp">Built-in AI / MCP</span>
-            </div>
-            <div class="stat-pill">
-              <span class="stat-value">3 วิ</span>
-              <span class="stat-label" data-i18n="stat.update">Hot-Patch อัปเดต</span>
             </div>
           </div>
         </div>
@@ -398,11 +398,14 @@
           </div>
         </div>
 
-        <!-- Live Sync Status Strip -->
+        <!-- Live Sync Status & Download Counter Strip -->
         <div class="sync-bar">
-          <div class="sync-status" id="sync-status-text">
-            <span class="status-dot loading"></span>
-            <span>กำลังซิงก์รายการเวอร์ชันล่าสุดจาก GitHub Releases...</span>
+          <div class="sync-left">
+            <div class="sync-status" id="sync-status-text">
+              <span class="status-dot loading"></span>
+              <span>กำลังซิงก์รายการเวอร์ชันล่าสุดจาก GitHub Releases...</span>
+            </div>
+            <span class="dl-summary-pill" id="hub-total-downloads">📊 ยอดดาวน์โหลดสะสมทุกเวอร์ชัน: 21 ครั้ง</span>
           </div>
           <a href="https://github.com/wiraphong-work/SnapFlow/releases" target="_blank" rel="noopener noreferrer" class="sync-link" data-i18n="dl.viewAllGithub">ดูทั้งหมดบน GitHub Releases ↗</a>
         </div>

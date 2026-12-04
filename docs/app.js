@@ -16,7 +16,7 @@
       version: '1.2.12',
       releaseDate: '2026-12-04',
       sizeMb: 151.7,
-      downloads: null,
+      downloads: 2,
       assetName: 'SnapFlow-v1.2.12-win64.zip',
       downloadUrl: `https://github.com/${REPO}/releases/download/v1.2.12/SnapFlow-v1.2.12-win64.zip`,
       releaseUrl: `https://github.com/${REPO}/releases/tag/v1.2.12`,
@@ -36,7 +36,7 @@
       version: '1.2.11',
       releaseDate: '2026-12-03',
       sizeMb: 151.7,
-      downloads: null,
+      downloads: 1,
       assetName: 'SnapFlow-v1.2.11-win64.zip',
       downloadUrl: `https://github.com/${REPO}/releases/download/v1.2.11/SnapFlow-v1.2.11-win64.zip`,
       releaseUrl: `https://github.com/${REPO}/releases/tag/v1.2.11`,
@@ -54,7 +54,7 @@
       version: '1.2.10',
       releaseDate: '2026-12-03',
       sizeMb: 151.7,
-      downloads: null,
+      downloads: 1,
       assetName: 'SnapFlow-v1.2.10-win64.zip',
       downloadUrl: `https://github.com/${REPO}/releases/download/v1.2.10/SnapFlow-v1.2.10-win64.zip`,
       releaseUrl: `https://github.com/${REPO}/releases/tag/v1.2.10`,
@@ -74,7 +74,7 @@
       version: '1.2.9',
       releaseDate: '2026-12-03',
       sizeMb: 151.7,
-      downloads: null,
+      downloads: 1,
       assetName: 'SnapFlow-v1.2.9-win64.zip',
       downloadUrl: `https://github.com/${REPO}/releases/download/v1.2.9/SnapFlow-v1.2.9-win64.zip`,
       releaseUrl: `https://github.com/${REPO}/releases/tag/v1.2.9`,
@@ -92,7 +92,7 @@
       version: '1.2.8',
       releaseDate: '2026-12-03',
       sizeMb: 151.6,
-      downloads: null,
+      downloads: 1,
       assetName: 'SnapFlow-v1.2.8-win64.zip',
       downloadUrl: `https://github.com/${REPO}/releases/download/v1.2.8/SnapFlow-v1.2.8-win64.zip`,
       releaseUrl: `https://github.com/${REPO}/releases/tag/v1.2.8`,
@@ -110,7 +110,7 @@
       version: '1.2.7',
       releaseDate: '2026-12-03',
       sizeMb: 151.6,
-      downloads: null,
+      downloads: 1,
       assetName: 'SnapFlow-v1.2.7-win64.zip',
       downloadUrl: `https://github.com/${REPO}/releases/download/v1.2.7/SnapFlow-v1.2.7-win64.zip`,
       releaseUrl: `https://github.com/${REPO}/releases/tag/v1.2.7`,
@@ -128,7 +128,7 @@
       version: '1.2.6',
       releaseDate: '2026-12-02',
       sizeMb: 151.6,
-      downloads: null,
+      downloads: 3,
       assetName: 'SnapFlow-v1.2.6-win64.zip',
       downloadUrl: `https://github.com/${REPO}/releases/download/v1.2.6/SnapFlow-v1.2.6-win64.zip`,
       releaseUrl: `https://github.com/${REPO}/releases/tag/v1.2.6`,
@@ -140,7 +140,7 @@
       version: '1.2.5',
       releaseDate: '2026-12-02',
       sizeMb: 151.6,
-      downloads: null,
+      downloads: 1,
       assetName: 'SnapFlow-v1.2.5-win64.zip',
       downloadUrl: `https://github.com/${REPO}/releases/download/v1.2.5/SnapFlow-v1.2.5-win64.zip`,
       releaseUrl: `https://github.com/${REPO}/releases/tag/v1.2.5`,
@@ -152,7 +152,7 @@
       version: '1.2.4',
       releaseDate: '2026-12-02',
       sizeMb: 151.6,
-      downloads: null,
+      downloads: 1,
       assetName: 'SnapFlow-v1.2.4-win64.zip',
       downloadUrl: `https://github.com/${REPO}/releases/download/v1.2.4/SnapFlow-v1.2.4-win64.zip`,
       releaseUrl: `https://github.com/${REPO}/releases/tag/v1.2.4`,
@@ -164,7 +164,7 @@
       version: '1.2.3',
       releaseDate: '2026-12-01',
       sizeMb: 151.6,
-      downloads: null,
+      downloads: 8,
       assetName: 'SnapFlow-v1.2.3-win64.zip',
       downloadUrl: `https://github.com/${REPO}/releases/download/v1.2.3/SnapFlow-v1.2.3-win64.zip`,
       releaseUrl: `https://github.com/${REPO}/releases/tag/v1.2.3`,
@@ -176,7 +176,7 @@
       version: '1.2.1',
       releaseDate: '2026-12-01',
       sizeMb: 151.6,
-      downloads: null,
+      downloads: 1,
       assetName: 'SnapFlow-v1.2.1-win64.zip',
       downloadUrl: `https://github.com/${REPO}/releases/download/v1.2.1/SnapFlow-v1.2.1-win64.zip`,
       releaseUrl: `https://github.com/${REPO}/releases/tag/v1.2.1`,
@@ -197,6 +197,7 @@
       'hero.title': 'แคปหน้าจอ แต่งภาพไว<br /><span class="gradient-text">พร้อม AI / MCP ในตัว</span>',
       'hero.subtitle': 'เครื่องมือแคปหน้าจอระดับโปรสำหรับ Windows — ชี้เมาส์จับกรอบอัตโนมัติ, ลากแคปข้าม 2 จอ Mixed-DPI คมชัด 1:1, Auto-Scroll, ปักหมุดลอยหน้าจอ และเชื่อมต่อ AI (Antigravity / Claude / Cursor) ได้ใน 1 คลิก',
       'hero.allVersionsBtn': '📦 เลือกโหลดเวอร์ชันอื่น',
+      'stat.downloads': 'ยอดดาวน์โหลดรวม',
       'stat.autodetect': 'Auto-Detect กรอบ',
       'stat.multimonitor': 'Mixed-DPI 1:1',
       'stat.mcp': 'Built-in AI / MCP',
@@ -262,7 +263,8 @@
       'dyn.dlStarted': '⬇️ กำลังดาวน์โหลด SnapFlow v{ver}...',
       'dyn.refreshed': '🔄 รีเฟรชรายการเวอร์ชันล่าสุดแล้ว',
       'dyn.downloadsCount': '⬇️ โหลดแล้ว {n} ครั้ง',
-      'dyn.totalDownloads': '⬇️ โหลดรวม {n}+ ครั้ง'
+      'dyn.totalDownloads': '⬇️ โหลดรวม {n} ครั้ง',
+      'dyn.hubTotalDownloads': '📊 ยอดดาวน์โหลดสะสม: {total} ครั้ง (v{ver}: {latest} ครั้ง)'
     },
     en: {
       'nav.features': 'Features',
@@ -274,6 +276,7 @@
       'hero.title': 'Fast Screen Capture<br /><span class="gradient-text">with Built-in AI / MCP</span>',
       'hero.subtitle': 'Pro-grade screen capture & annotator for Windows — 1-click smart auto-detect, crisp 1:1 Mixed-DPI cross-monitor drag capture, scrolling stitch, screen pinning, and 1-click AI/MCP integration for Antigravity, Claude & Cursor.',
       'hero.allVersionsBtn': '📦 Browse All Versions',
+      'stat.downloads': 'Total Downloads',
       'stat.autodetect': 'Smart Auto-Detect',
       'stat.multimonitor': 'Mixed-DPI 1:1',
       'stat.mcp': 'Built-in AI / MCP',
@@ -339,7 +342,8 @@
       'dyn.dlStarted': '⬇️ Starting download for SnapFlow v{ver}...',
       'dyn.refreshed': '🔄 Refreshed release list from GitHub',
       'dyn.downloadsCount': '⬇️ {n} downloads',
-      'dyn.totalDownloads': '⬇️ {n}+ downloads'
+      'dyn.totalDownloads': '⬇️ {n} downloads',
+      'dyn.hubTotalDownloads': '📊 Total Downloads: {total} (v{ver}: {latest})'
     }
   };
 
@@ -486,7 +490,10 @@
     if (heroBtnLabel) heroBtnLabel.textContent = t('dyn.heroDownload', { ver });
     if (heroBtn) {
       heroBtn.href = safeGithubUrl(latest.downloadUrl, `https://github.com/${REPO}/releases/latest`);
-      heroBtn.onclick = () => showToast(t('dyn.dlStarted', { ver }));
+      heroBtn.onclick = () => {
+        bumpDownloadCount(ver);
+        showToast(t('dyn.dlStarted', { ver }));
+      };
     }
     if (heroCount) heroCount.textContent = String(releasesData.length);
     if (metaFile) metaFile.textContent = latest.assetName || `SnapFlow-v${ver}-win64.zip`;
@@ -494,13 +501,34 @@
     if (metaDate) metaDate.textContent = latest.releaseDate || '';
 
     const totalDownloads = releasesData.reduce((sum, r) => sum + (Number(r.downloads) || 0), 0);
+    const totalFmt = totalDownloads.toLocaleString();
+    const latestDlFmt = (Number(latest.downloads) || 0).toLocaleString();
+
+    const heroStatDl = document.getElementById('hero-stat-downloads');
+    if (heroStatDl) {
+      heroStatDl.textContent = totalFmt;
+    }
+    const hubTotalDl = document.getElementById('hub-total-downloads');
+    if (hubTotalDl) {
+      hubTotalDl.textContent = t('dyn.hubTotalDownloads', { total: totalFmt, ver, latest: latestDlFmt });
+    }
     if (metaDl) {
       if (totalDownloads > 0) {
-        metaDl.textContent = t('dyn.totalDownloads', { n: totalDownloads });
+        metaDl.textContent = t('dyn.totalDownloads', { n: totalFmt });
         metaDl.style.display = '';
       } else {
         metaDl.textContent = 'Portable .zip';
       }
+    }
+  }
+
+  function bumpDownloadCount(ver) {
+    const found = releasesData.find((r) => r.version === ver);
+    if (found) {
+      found.downloads = (Number(found.downloads) || 0) + 1;
+      try { sessionStorage.removeItem(CACHE_KEY); } catch (_) {}
+      renderHero();
+      renderVersionsList();
     }
   }
 
@@ -586,8 +614,8 @@
       const metaParts = [];
       if (rel.releaseDate) metaParts.push(`<span class="meta-pill">📅 ${escapeHtml(rel.releaseDate)}</span>`);
       if (rel.sizeMb) metaParts.push(`<span class="meta-pill">📦 ${escapeHtml(rel.sizeMb)} MB</span>`);
-      if (typeof rel.downloads === 'number' && rel.downloads > 0) {
-        metaParts.push(`<span class="meta-pill">${escapeHtml(t('dyn.downloadsCount', { n: rel.downloads }))}</span>`);
+      if (typeof rel.downloads === 'number') {
+        metaParts.push(`<span class="meta-pill dl-pill">${escapeHtml(t('dyn.downloadsCount', { n: rel.downloads.toLocaleString() }))}</span>`);
       }
 
       const shaBtnHtml = rel.sha256
@@ -652,6 +680,7 @@
     container.querySelectorAll('.btn-dl-ver').forEach((link) => {
       link.addEventListener('click', () => {
         const ver = link.getAttribute('data-ver') || '';
+        bumpDownloadCount(ver);
         showToast(t('dyn.dlStarted', { ver }));
       });
     });
@@ -850,6 +879,7 @@
         const found = releasesData.find((r) => r.version === chosenVer) || releasesData[0];
         if (!found) return;
         const url = safeGithubUrl(found.downloadUrl, `https://github.com/${REPO}/releases/tag/v${found.version}`);
+        bumpDownloadCount(found.version);
         showToast(t('dyn.dlStarted', { ver: found.version }));
         window.location.href = url;
       });

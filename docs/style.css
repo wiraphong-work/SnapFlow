@@ -445,6 +445,16 @@ button, input, select {
   gap: 2px;
 }
 
+.stat-pill.stat-highlight {
+  background: linear-gradient(135deg, rgba(16, 185, 129, 0.14), rgba(56, 189, 248, 0.14));
+  border-color: rgba(16, 185, 129, 0.36);
+}
+
+.stat-dl-num {
+  font-family: var(--font-mono);
+  color: var(--success);
+}
+
 .stat-value {
   font-size: 1rem;
   font-weight: 800;
@@ -923,6 +933,34 @@ button, input, select {
 
 .status-dot.cached {
   background: var(--accent);
+}
+
+.sync-left {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.dl-summary-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--success-bg);
+  border: 1px solid rgba(16, 185, 129, 0.32);
+  color: var(--success);
+  font-family: var(--font-mono);
+  font-size: 0.77rem;
+  font-weight: 700;
+}
+
+.meta-pill.dl-pill {
+  background: var(--success-bg);
+  border-color: rgba(16, 185, 129, 0.3);
+  color: var(--success);
+  font-weight: 700;
 }
 
 .sync-link {
