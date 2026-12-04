@@ -3,15 +3,109 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>SnapFlow — Screen Capture, Smart Annotator & Built-in AI MCP for Windows</title>
-  <meta name="description" content="Download SnapFlow for Windows — Fast screen capture with smart auto-detect, Mixed-DPI multi-monitor drag capture, scrolling capture, smart annotator, and built-in AI/MCP server. Free & portable." />
-  <meta property="og:title" content="SnapFlow — Next-Gen Screen Capture & Built-in AI MCP" />
-  <meta property="og:description" content="Capture, annotate, scroll-stitch, pin to screen, and connect AI via built-in MCP. Free portable download for Windows 64-bit." />
+  <title>SnapFlow — โปรแกรมแคปหน้าจอ Windows ฟรี แต่งภาพไว พร้อม AI / MCP | Screen Capture Tool</title>
+  <meta name="description" content="ดาวน์โหลด SnapFlow ฟรีสำหรับ Windows 64-bit — โปรแกรมแคปหน้าจอระดับโปร ชี้เมาส์จับกรอบอัตโนมัติ ลากแคปข้าม 2 จอ Mixed-DPI คมชัด 1:1, Auto-Scroll, แต่งภาพ, เบลอข้อมูลลับ และ Built-in AI/MCP Server ในตัว ไม่ต้องติดตั้ง" />
+  <meta name="keywords" content="SnapFlow, โปรแกรมแคปหน้าจอ, แคปหน้าจอ Windows, แคปหน้าจอ 2 จอ, แคปหน้าจอยาว, Auto-Scroll Capture, Screen Capture Windows, Screenshot Tool, Annotator, Built-in MCP, AI Screenshot" />
+  <meta name="author" content="SnapFlow" />
+  <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1" />
+  <meta name="theme-color" content="#070b14" />
+
+  <!-- OpenGraph (Facebook, LINE, Discord, Slack) -->
+  <meta property="og:site_name" content="SnapFlow" />
+  <meta property="og:title" content="SnapFlow — โปรแกรมแคปหน้าจอ Windows ฟรี พร้อม Built-in AI / MCP" />
+  <meta property="og:description" content="แคปหน้าจอคลิกเดียว, ลากแคปข้าม 2 จอ Mixed-DPI 1:1, Auto-Scroll, ปักหมุดลอยหน้าจอ และเชื่อมต่อ AI (Antigravity / Claude / Cursor) ในตัว โหลดฟรีไม่ต้องติดตั้ง" />
   <meta property="og:type" content="website" />
   <meta property="og:url" content="https://snapflow.work/" />
-  <meta property="og:image" content="https://snapflow.work/icon.png" />
+  <meta property="og:locale" content="th_TH" />
+  <meta property="og:locale:alternate" content="en_US" />
+  <meta property="og:image" content="https://snapflow.work/og-banner.png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="SnapFlow — Screen Capture, Smart Annotator & Built-in AI / MCP for Windows" />
+
+  <!-- Twitter / X Card -->
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="SnapFlow — Fast Windows Screen Capture & Built-in AI / MCP" />
+  <meta name="twitter:description" content="1-click auto-detect, Mixed-DPI dual-monitor drag capture, scrolling stitch, smart annotator & 14 built-in AI/MCP tools. Free portable download." />
+  <meta name="twitter:image" content="https://snapflow.work/og-banner.png" />
+  <meta name="twitter:image:alt" content="SnapFlow Screen Capture & AI MCP Studio for Windows" />
+
   <link rel="canonical" href="https://snapflow.work/" />
   <link rel="icon" type="image/png" href="./icon.png" />
+  <link rel="apple-touch-icon" href="./icon.png" />
+
+  <!-- Structured Data: SoftwareApplication & FAQPage (Google Rich Results) -->
+  <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "SoftwareApplication",
+      "name": "SnapFlow",
+      "alternateName": "SnapFlow Studio",
+      "applicationCategory": "UtilitiesApplication",
+      "operatingSystem": "Windows 10, Windows 11 (64-bit)",
+      "softwareVersion": "1.2.12",
+      "url": "https://snapflow.work/",
+      "downloadUrl": "https://github.com/wiraphong-work/SnapFlow/releases/download/v1.2.12/SnapFlow-v1.2.12-win64.zip",
+      "releaseNotes": "https://github.com/wiraphong-work/SnapFlow/releases",
+      "image": "https://snapflow.work/og-banner.png",
+      "screenshot": "https://snapflow.work/og-banner.png",
+      "description": "Free portable screen capture, scrolling stitcher, smart annotator, and zero-dependency built-in AI/MCP server for Windows 64-bit.",
+      "isAccessibleForFree": true,
+      "offers": {
+        "@type": "Offer",
+        "price": "0",
+        "priceCurrency": "USD"
+      },
+      "featureList": [
+        "1-Click Smart Auto-Detect window and panel capture",
+        "Dual-monitor Mixed-DPI 1:1 cross-monitor drag capture",
+        "Auto-Scroll and Panoramic scrolling capture",
+        "Smart annotator with arrows, step counters, callouts, privacy blur, and screen pinning",
+        "Built-in zero-dependency AI / MCP server with 14 tools and OCR memory search",
+        "1-click SHA-256 verified in-app updates and instant rollback"
+      ]
+    }
+  </script>
+  <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "FAQPage",
+      "mainEntity": [
+        {
+          "@type": "Question",
+          "name": "อัปเดตเวอร์ชันใหม่แล้วประวัติรูปที่เคยแคปไว้จะหายไหม?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "ไม่หาย ประวัติภาพและการปักหมุดทั้งหมดเก็บแยกไว้ในโฟลเดอร์ข้อมูลผู้ใช้ (%APPDATA%) แยกจากไฟล์ตัวโปรแกรม ทำให้ทั้งการอัปเดตในแอปและการสลับเวอร์ชันยังคงรูปเดิมครบ 100%"
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "ถ้า Windows SmartScreen แจ้งเตือนตอนเปิดครั้งแรกต้องทำอย่างไร?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "เนื่องจากเป็นแอปฟรีโอเพนซอร์ส ให้คลิก More info (ข้อมูลเพิ่มเติม) แล้วกด Run anyway (เรียกใช้ต่อไป) ครั้งเดียว และสามารถตรวจสอบซอร์สโค้ดทั้งหมดได้บน GitHub"
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "ฟีเจอร์ Built-in AI / MCP ต้องลง Node.js เพิ่มไหม?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "ไม่ต้องลงเพิ่ม SnapFlow ใช้ Node runtime ที่ฝังมาในตัว SnapFlow.exe พร้อม SQLite และ OCR ในตัว กดปุ่ม AI / MCP ในแอปเพื่อเชื่อมต่อ Antigravity, Claude Desktop หรือ Cursor ได้ทันที"
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "ถ้าอยากย้อนกลับไปใช้เวอร์ชันเก่ากว่าทำอย่างไร?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "สามารถดาวน์โหลดไฟล์ .zip ของเวอร์ชันที่ต้องการจากหน้าเว็บ snapflow.work หรือเปิดแอป SnapFlow แล้วกดปุ่ม อัปเดต เพื่อเลือกย้อนกลับเวอร์ชันในแอปได้ทันที"
+          }
+        }
+      ]
+    }
+  </script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600&family=Noto+Sans+Thai:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
